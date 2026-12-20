@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from threading import Lock
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -66,6 +67,7 @@ from sourcing_intel_cli.proxies_providers import (
 from sourcing_intel_cli.product_naming import summarize_product_names
 from sourcing_intel_cli import MOVED_TO_URL
 from sourcing_intel_cli.scrape_from_disk import PageParser
+from sourcing_intel_cli.rankings import ranking_chart, with_ranking_metric
 from sourcing_intel_cli.site_move import normalize_moved_to_url
 from sourcing_intel_cli.typed_datas import ProductDict, SupplierDict
 
@@ -247,37 +249,47 @@ def _validate_and_insert(
 # ---------------------------------------------------------------------------
 
 
-def page_accueil() -> None:
-	"""Landing page: pitch, quota banner, links to the other pages."""
-	st.title("🤏🛒 PickMySupplier")
-	st.markdown(
-		"""
-		**PickMySupplier** scrapes a B2B marketplace, validates and stores
-		the data, then lets you explore it through natural-language search
-		and charts — like a buyer comparing hundreds of suppliers without
-		opening a single extra tab.
+_DEMO_LABEL = "demo (shared)"
+_DEMO_DB = Path(f"{DB_PREFIX}_demo.sqlite")
 
-		Portfolio project, for educational purposes — not a commercial product.
-		"""
-	)
+
+@st.cache_resource
+def _demo_lock():
+	"""Serialize first-time creation of the shared sample in this process."""
+	return Lock()
+
+
+def _open_demo() -> None:
+	with _demo_lock():
+		if not _DEMO_DB.exists() or load_products_with_suppliers(_DEMO_DB).empty:
+			suppliers, products = generate_demo_data()
+			_validate_and_insert(suppliers, products, db_name=f"{DB_PREFIX}_demo")
+	st.session_state["open_demo"] = True
+	st.switch_page(PAGE_EXPLORER)
+
+
+def page_accueil() -> None:
+	"""Offer a key-free first visit and a separate path for live searches."""
+	st.title("PickMySupplier")
+	st.subheader("Compare suppliers, prices and order sizes")
+	st.write("Ask a question in your own words, compare offers on a chart and export the data.")
+	demo, live = st.columns(2)
+	with demo.container(border=True):
+		st.caption("SAMPLE DATA")
+		st.subheader("Try the demo")
+		st.write("Explore 80 products from 15 fictional suppliers. No API key needed.")
+		if st.button("Explore demo data", type="primary", width="stretch"):
+			_open_demo()
+	with live.container(border=True):
+		st.caption("LIVE DATA")
+		st.subheader("Start a search")
+		st.write("Collect offers for a product using your own ScrapingBee key.")
+		st.page_link(PAGE_SCRAPER, label="Open scraper", icon="🔍")
 	if st.session_state.get("sb_quota_exhausted"):
-		st.warning(
-			"⚠️ Your ScrapingBee key isn't working (out of credits, "
-			"or invalid/expired) — check your ScrapingBee account or try again later."
-		)
-	st.caption(
-		"There's no shared scraping key on this site — grab your own free "
-		"ScrapingBee key (2 minutes) on the **Scraper** page before your "
-		"first search."
-	)
-	st.markdown("**To get started:**")
-	col_explorer, col_scraper, col_aide = st.columns(3)
-	with col_explorer:
-		st.page_link(PAGE_EXPLORER, label="Explore the data")
-	with col_scraper:
-		st.page_link(PAGE_SCRAPER, label="Start a scrape")
-	with col_aide:
-		st.page_link(PAGE_AIDE, label="Usage guide")
+		st.warning("Check your ScrapingBee key and remaining credits. The demo is still available.")
+	st.page_link(PAGE_EXPLORER, label="Explore existing datasets")
+	st.page_link(PAGE_AIDE, label="Usage guide")
+	st.caption("Educational portfolio project · Sample offers are fictional.")
 
 
 def page_explorer() -> None:
@@ -285,11 +297,14 @@ def page_explorer() -> None:
 	st.title("Explore")
 	session_id = _get_session_id()
 	databases = discover_databases(root=Path(f"sessions/{session_id}/db"))
-	demo_db = Path(f"{DB_PREFIX}_demo.sqlite")
+	demo_db = _DEMO_DB
 	demo_db_exists = demo_db.exists()
 
 	if not databases and not demo_db_exists:
-		st.info("No data yet — go to the **Scraper** page to launch a scrape.")
+		st.info("Try the sample catalog or start a search with your ScrapingBee key.")
+		if st.button("Explore demo data", type="primary"):
+			_open_demo()
+		st.page_link(PAGE_SCRAPER, label="Open scraper")
 		return
 
 	# The shared demo dataset gets its own distinct label, built directly
@@ -299,12 +314,17 @@ def page_explorer() -> None:
 	# literal keyword "demo".
 	dataset_labels = {dataset_label(p): p for p in databases}
 	if demo_db_exists:
-		dataset_labels["demo (shared)"] = demo_db
+		dataset_labels[_DEMO_LABEL] = demo_db
+	if st.session_state.pop("open_demo", False) and demo_db_exists:
+		st.session_state["explore_dataset"] = _DEMO_LABEL
 	selected_label = st.selectbox(
 		"Dataset to explore",
 		list(dataset_labels.keys()),
+		key="explore_dataset",
 		help="Each search has its own database — choose which one to explore.",
 	)
+	if selected_label == _DEMO_LABEL:
+		st.caption("Demo · Fictional products and suppliers. Prices are illustrative.")
 	df = load_products_with_suppliers(dataset_labels[selected_label])
 
 	if df.empty:
@@ -462,7 +482,7 @@ def page_explorer() -> None:
 				try:
 					# The LLM only ever returns a small filter/sort/select spec — we
 					# execute it ourselves with pandas. No LLM-generated code runs.
-					spec = build_query_spec(query, df)
+					spec = with_ranking_metric(build_query_spec(query, df), df)
 					result = apply_query_spec(df, spec)
 				except RuntimeError as e:
 					st.session_state["nl_search_running"] = False
@@ -513,11 +533,10 @@ def page_explorer() -> None:
 			else:
 				chart_type = chart_type_labels[chart_type_choice]
 				resolved_type = suggest_chart_type(query) if chart_type == "auto" else chart_type
-				option = (
-					build_chart(result, resolved_type, title=query, metric_col=spec.get("sort_by"))
-					if resolved_type != "none"
-					else None
-				)
+				metric = spec.get("sort_by")
+				option = ranking_chart(result, metric) if resolved_type == "bar" else None
+				if option is None and resolved_type != "none":
+					option = build_chart(result, resolved_type, title=query, metric_col=metric)
 				if option is not None:
 					# The map's GeoJSON is passed separately from the option
 					# dict — render_echarts_html's map_name/map_geojson is how
@@ -755,8 +774,7 @@ def page_scraper() -> None:
 		"scraping — use the demo dataset to explore the app without depending on the site."
 	)
 	if st.button("Load the demo dataset"):
-		raw_suppliers, raw_products = generate_demo_data()
-		_validate_and_insert(raw_suppliers, raw_products, db_name=f"{DB_PREFIX}_demo")
+		_open_demo()
 
 
 def page_aide() -> None:
