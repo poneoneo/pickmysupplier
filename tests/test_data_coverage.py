@@ -35,6 +35,7 @@ def _scraped_df() -> pd.DataFrame:
 		"is_full_promotion": [0, 0, 0, 0],
 		"is_customizable": [0, 0, 0, 0],
 		"is_instant_order": [0, 0, 0, 0],
+		"minimum_to_order": [2.0, 0.0, 100.0, 1.0],
 		"ordered_or_sold": [100.0, 0.0, 5.0, 12.0],
 		"supplier_name": ["s1", "s2", "s3", "s1"],
 		"country_name": ["chine", "chine", "inde", "chine"],
@@ -64,6 +65,12 @@ class TestMarkMissingValues:
 		assert math.isnan(df.loc[1, "product_score"])
 		assert math.isnan(df.loc[1, "supplier_service_score"])
 		assert df["supplier_service_score"].mean() == pytest.approx((4.6 + 4.1) / 2)
+
+	def test_unknown_moq_becomes_missing(self):
+		# A MOQ of 0 means the site didn't say, not a minimum of nothing.
+		df = mark_missing_values(_scraped_df())
+		assert math.isnan(df.loc[1, "minimum_to_order"])
+		assert df.loc[2, "minimum_to_order"] == 100.0
 
 	def test_real_ratings_and_counts_are_kept(self):
 		df = mark_missing_values(_scraped_df())
@@ -106,6 +113,11 @@ class TestUnavailableColumns:
 		assert "supplier_service_score" in unavailable
 		assert "certifications" in unavailable
 
+	def test_moq_entirely_unknown_is_unavailable(self):
+		df = _scraped_df()
+		df["minimum_to_order"] = 0.0
+		assert "minimum_to_order" in unavailable_columns(mark_missing_values(df))
+
 	def test_complete_dataset_has_nothing_unavailable(self):
 		assert unavailable_columns(mark_missing_values(_demo_like_df())) == []
 
@@ -116,6 +128,8 @@ class TestMissingShare:
 		# 2 of 4 rows have a blank supplier service score.
 		assert share["supplier_service_score"] == pytest.approx(0.5)
 		assert share["product_score"] == pytest.approx(0.25)
+		# 1 of 4 rows has an unknown MOQ.
+		assert share["minimum_to_order"] == pytest.approx(0.25)
 		# Fully missing (unavailable) columns are reported elsewhere.
 		assert "verification_mode" not in share
 
