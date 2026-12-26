@@ -433,6 +433,23 @@ le numéro, relancer `python -m pytest`, puis commit.
   notés. Les scores sont maintenant optionnels dans `_produtcs_appender`
   (68 produits retenus au lieu de 57 sur les mêmes pages).
 
+- **Deux modes de scraping au choix le 2026-12-26** — le 2026-12-20,
+  l'API de recherche s'est mise à répondre par un captcha à **toutes** les
+  requêtes, premium comme stealth (mesuré : 10 puis 75 crédits pour rien),
+  alors que la page de résultats HTML passait encore en stealth + JS
+  (60 produits, 0 problème qualité, mesuré le 2026-12-26). Le visiteur
+  choisit maintenant sur la page Scraper (`proxies_providers.SCRAPE_MODES`) :
+  **Search API** (10 crédits/page, ~40 produits, toutes les notes et les
+  noms de certifications, pas de badge « vérifié ») ou **Results page**
+  (75 crédits/page, ~60 produits, badge « vérifié », sans notes
+  produit/livraison/service ni certifications — `data_coverage.py` les
+  signale). Mode présélectionné : `DEFAULT_SCRAPE_MODE` (celui qui
+  marchait en dernier, à mettre à jour si ça change). Coût estimé affiché
+  avant le lancement. Si un mode échoue (captcha, ou pages lues sans aucun
+  produit), l'app arrête à la page 1, explique, et propose un bouton
+  « Retry with <autre mode> » ; si les deux ont échoué dans la session,
+  elle ne propose plus rien et renvoie vers la démo.
+
 ## Prochaines étapes possibles (non commencées)
 
 - Commitizen (version bump + changelog automatique) et packaging pipx —

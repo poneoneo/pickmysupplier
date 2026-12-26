@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from sourcing_intel_cli.proxies_utils import urls_pusher
+from sourcing_intel_cli.proxies_utils import results_page_urls, urls_pusher
 from sourcing_intel_cli.proxies_providers import (
+	SCRAPE_MODES,
+	other_mode,
 	TARGET_COUNTRY,
 	ScrapingBeeKeyError,
 	TargetSiteBlockedError,
@@ -228,3 +230,66 @@ class TestUrlsPusher:
 		# Measured 2026-11-18: without it, prices come back in the proxy
 		# exit node's currency (EUR, GBP...).
 		assert "currency=USD" in url
+
+
+class _RecordingStubAPIRequest:
+	"""Records the ScrapingBee params of every call, returns `responses` in order."""
+
+	def __init__(self, responses):
+		self._responses = list(responses)
+		self.calls = []
+
+	def get(self, url, params=None, timeout=None):
+		self.calls.append(params)
+		return self._responses[len(self.calls) - 1]
+
+
+class TestScrapeModes:
+	def test_two_modes_with_their_measured_cost(self):
+		# Measured 2026-11/12 with real calls: search API = premium proxy
+		# without JS (10 credits/page), results page = stealth proxy + JS
+		# (75 credits/page).
+		assert SCRAPE_MODES["api"].credits_per_page == 10
+		assert SCRAPE_MODES["html"].credits_per_page == 75
+
+	def test_other_mode(self):
+		assert other_mode("api") == "html"
+		assert other_mode("html") == "api"
+
+	def test_html_mode_uses_stealth_proxy_with_js(self):
+		stub = _StubAPIRequest(_StubResponse(200))
+		_fetch_via_scrapingbee(
+			stub, "https://endpoint.example", "my-key", "https://target.example", mode="html"
+		)
+		assert stub.last_params["stealth_proxy"] == "true"
+		assert stub.last_params["render_js"] == "true"
+		assert stub.last_params["country_code"] == TARGET_COUNTRY
+		assert "premium_proxy" not in stub.last_params
+
+	def test_collect_uses_the_mode_urls(self):
+		stub = _RecordingStubAPIRequest([_StubResponse(200, "<html>p1</html>")] * 2)
+		_collect_html_pages(
+			stub, "https://endpoint.example", "my-key", "wireless earbuds", 2, _NoOpProgress(), task=None, mode="html"
+		)
+		targets = [call["url"] for call in stub.calls]
+		assert all("/trade/search?" in url for url in targets)
+		assert all(call["stealth_proxy"] == "true" for call in stub.calls)
+
+	def test_blocked_error_says_which_mode_was_blocked(self):
+		stub = _RecordingStubAPIRequest([_StubResponse(200, CAPTCHA_PAGE)])
+		with pytest.raises(TargetSiteBlockedError) as exc_info:
+			_collect_html_pages(
+				stub, "https://endpoint.example", "my-key", "earbuds", 3, _NoOpProgress(), task=None, mode="api"
+			)
+		assert exc_info.value.mode == "api"
+		assert len(stub.calls) == 1
+
+
+class TestResultsPageUrls:
+	def test_one_results_page_url_per_page(self):
+		urls = list(results_page_urls("wireless earbuds", 3))
+		assert all(url.startswith("https://www.alibaba.com/trade/search?") for url in urls)
+		assert [url.split("page=")[1] for url in urls] == ["1", "2", "3"]
+
+	def test_encodes_keywords(self):
+		assert "keywords=led+strip+%26+bulbs" in next(results_page_urls("led strip & bulbs", 1))
