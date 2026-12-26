@@ -10,11 +10,16 @@ shared name used for both the scraped-pages folder and the database file;
 
 from __future__ import annotations
 
+import re
 import shutil
 import time
 from pathlib import Path
 
 DB_PREFIX = "sourcing_intel"
+
+
+_UNSAFE_SLUG_CHARS = re.compile(r"[^\w-]+")
+SLUG_MAX_LENGTH = 80
 
 
 def slugify(keywords: str) -> str:
@@ -23,11 +28,41 @@ def slugify(keywords: str) -> str:
 	Shared by the scraped-pages folder and the per-search database file
 	name, so a given search's raw HTML and its database stay obviously
 	paired (both derived from e.g. "wireless earbuds" -> "wireless_earbuds").
+	Always a single, harmless path component: everything but letters,
+	digits, "_" and "-" becomes "_" — the Scraper page deletes this folder
+	before a new attempt, and keywords like "../../.." used to make it
+	point at the app folder itself.
 
 	:param keywords: The raw search keywords typed by the user.
-	:return: A slug with spaces replaced by underscores.
+	:type keywords: str
+	:return: A non-empty slug of at most `SLUG_MAX_LENGTH` characters
+		("search" if nothing usable is left).
+	:rtype: str
 	"""
-	return keywords.strip().replace(" ", "_")
+	slug = _UNSAFE_SLUG_CHARS.sub("_", keywords.strip()).strip("_")[:SLUG_MAX_LENGTH].strip("_")
+	return slug or "search"
+
+
+def safe_child(base: Path, name: str) -> Path:
+	"""Resolve `base / name`, refusing anything but a direct child of `base`.
+
+	Defence in depth before deleting or writing a folder named from user
+	input (on top of `slugify`).
+
+	:param base: The parent folder.
+	:type base: Path
+	:param name: The child's name.
+	:type name: str
+	:raises ValueError: If `base / name` doesn't resolve to a direct child
+		of `base` (e.g. "..", "a/b", "").
+	:return: The resolved child path.
+	:rtype: Path
+	"""
+	resolved_base = Path(base).resolve()
+	target = (resolved_base / name).resolve()
+	if not name or target.parent != resolved_base:
+		raise ValueError(f"{name!r} is not a direct child of {resolved_base}")
+	return target
 
 
 def discover_databases(root: Path = Path(".")) -> list[Path]:

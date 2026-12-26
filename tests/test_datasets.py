@@ -8,7 +8,16 @@ from __future__ import annotations
 import os
 import time
 
-from sourcing_intel_cli.datasets import DB_PREFIX, cleanup_stale_sessions, dataset_label, discover_databases, slugify
+import pytest
+
+from sourcing_intel_cli.datasets import (
+	DB_PREFIX,
+	cleanup_stale_sessions,
+	dataset_label,
+	discover_databases,
+	safe_child,
+	slugify,
+)
 
 
 class TestSlugify:
@@ -20,6 +29,40 @@ class TestSlugify:
 
 	def test_single_word_unchanged(self):
 		assert slugify("thinkpad") == "thinkpad"
+
+	@pytest.mark.parametrize(
+		"keywords",
+		["../..", "../../..", "..\..\..", "/etc", "a/../../../b", "C:\Windows", "..", "."],
+	)
+	def test_never_produces_a_path(self, keywords):
+		# The slug becomes a folder that the Scraper page deletes before a
+		# new attempt: "../../.." used to point that deletion at the app
+		# folder itself.
+		slug = slugify(keywords)
+		assert slug
+		assert "/" not in slug and "\\" not in slug and ":" not in slug
+		assert ".." not in slug
+		assert slug not in {".", ".."}
+
+	def test_empty_or_symbol_only_input_gets_a_fallback(self):
+		assert slugify("   ") == "search"
+		assert slugify("../..") == "search"
+
+	def test_keeps_accented_letters_and_hyphens(self):
+		assert slugify("écouteurs sans-fil") == "écouteurs_sans-fil"
+
+	def test_is_length_capped(self):
+		assert len(slugify("a" * 500)) <= 80
+
+
+class TestSafeChild:
+	def test_returns_the_resolved_child(self, tmp_path):
+		assert safe_child(tmp_path, "wireless_earbuds") == (tmp_path / "wireless_earbuds").resolve()
+
+	@pytest.mark.parametrize("name", ["..", "../x", "a/b", "", "."])
+	def test_rejects_anything_but_a_direct_child(self, tmp_path, name):
+		with pytest.raises(ValueError):
+			safe_child(tmp_path, name)
 
 
 class TestDiscoverDatabases:

@@ -10,6 +10,7 @@ Run with: streamlit run app.py
 from __future__ import annotations
 
 import json
+import shutil
 import uuid
 from threading import Lock
 from pathlib import Path
@@ -49,6 +50,7 @@ from sourcing_intel_cli.datasets import (
 	cleanup_stale_sessions,
 	dataset_label,
 	discover_databases,
+	safe_child,
 	slugify,
 )
 from sourcing_intel_cli.demo_data import generate_demo_data
@@ -60,9 +62,12 @@ from sourcing_intel_cli.engine_and_database import (
 )
 from sourcing_intel_cli.nl_search import apply_query_spec, build_query_spec
 from sourcing_intel_cli.proxies_providers import (
+	DEFAULT_SCRAPE_MODE,
+	SCRAPE_MODES,
 	ScrapingBeeKeyError,
 	ScrapingBeeProxyProvider,
 	TargetSiteBlockedError,
+	other_mode,
 )
 from sourcing_intel_cli.product_naming import summarize_product_names
 from sourcing_intel_cli import MOVED_TO_URL
@@ -666,6 +671,54 @@ def page_explorer() -> None:
 		)
 
 
+def _retry_with_mode(mode: str) -> None:
+	"""Button callback: switch the scrape mode and relaunch the scrape.
+
+	Runs before the rerun, so it can still set the mode radio's value.
+
+	:param mode: The `SCRAPE_MODES` key to switch to.
+	:type mode: str
+	"""
+	st.session_state["scrape_mode"] = mode
+	st.session_state["scrape_retry"] = True
+
+
+def _offer_other_mode(failed_mode: str, reason: str) -> None:
+	"""Tell the visitor a scrape mode failed and offer the other one.
+
+	:param failed_mode: The `SCRAPE_MODES` key that failed.
+	:type failed_mode: str
+	:param reason: What went wrong, in one sentence.
+	:type reason: str
+	"""
+	failed = SCRAPE_MODES[failed_mode]
+	other = SCRAPE_MODES[other_mode(failed_mode)]
+	st.session_state.setdefault("failed_scrape_modes", set()).add(failed_mode)
+	st.error(
+		f"**{failed.label}** mode didn't work: {reason} The scrape stopped "
+		f"after the first page to save your credits ({failed.credits_per_page} "
+		"credits spent)."
+	)
+	if other.key in st.session_state["failed_scrape_modes"]:
+		st.info(
+			f"**{other.label}** mode already failed in this session too — the "
+			"marketplace is probably blocking automated access right now. Try "
+			"again later, or load the demo dataset below."
+		)
+		return
+	st.info(
+		f"💡 Try **{other.label}** mode instead: {other.credits_per_page} "
+		f"credits/page, about {other.products_per_page} products — "
+		f"{other.gains} ({other.lacks})."
+	)
+	st.button(
+		f"🔁 Retry with {other.label} mode",
+		on_click=_retry_with_mode,
+		args=(other.key,),
+		type="primary",
+	)
+
+
 def page_scraper() -> None:
 	"""Live scraping controls, demo dataset loader, and the required ScrapingBee key field."""
 	st.title("Scraper")
@@ -691,32 +744,69 @@ def page_scraper() -> None:
 	)
 
 	st.subheader("2. Scrape")
-	keywords = st.text_input("Keywords", placeholder="e.g. wireless earbuds")
+	keywords = st.text_input("Keywords", placeholder="e.g. wireless earbuds", key="scrape_keywords")
+	failed_modes = st.session_state.get("failed_scrape_modes", set())
+
+	def _mode_label(key: str) -> str:
+		mode = SCRAPE_MODES[key]
+		blocked = " — ⚠️ failed earlier in this session" if key in failed_modes else ""
+		return f"{mode.label} · {mode.credits_per_page} credits/page{blocked}"
+
+	# Default set through session_state (not `index=`) because the "Retry
+	# with the other mode" button also sets this key — Streamlit warns when
+	# a widget gets both.
+	st.session_state.setdefault("scrape_mode", DEFAULT_SCRAPE_MODE)
+	mode_key = st.radio(
+		"Scraping mode",
+		list(SCRAPE_MODES),
+		format_func=_mode_label,
+		key="scrape_mode",
+		help=(
+			"Two routes to the same search results. The marketplace sometimes "
+			"blocks one of them — if that happens, the app suggests the other."
+		),
+	)
+	mode = SCRAPE_MODES[mode_key]
+	st.caption(f"✅ {mode.gains[0].upper()}{mode.gains[1:]} · ❌ {mode.lacks[0].upper()}{mode.lacks[1:]}")
 	page_results = st.number_input(
 		"Number of pages",
 		min_value=1,
 		max_value=50,
-		value=5,
-		help="Each page (about 40 products) costs 10 ScrapingBee credits.",
+		value=1,
+		key="scrape_pages",
+		help=f"About {mode.products_per_page} products per page in this mode.",
+	)
+	st.caption(
+		f"💳 Estimated cost: {int(page_results)} page(s) × {mode.credits_per_page} "
+		f"credits = **{int(page_results) * mode.credits_per_page} ScrapingBee credits** "
+		"(the scrape stops early, at no extra cost, if the marketplace blocks it)."
 	)
 
 	if not user_scrapingbee_key:
 		st.caption("⚠️ Enter your ScrapingBee key above to enable scraping.")
 
-	if st.button(
+	# Set by the "Retry with the other mode" button (see `_offer_other_mode`).
+	retry = st.session_state.pop("scrape_retry", False)
+	clicked = st.button(
 		"Scrape live", type="primary", disabled=not keywords or not user_scrapingbee_key
-	):
+	)
+	if (clicked or retry) and keywords and user_scrapingbee_key:
 		session_id = _get_session_id()
 		slug = slugify(keywords)
-		save_in_folder = f"sessions/{session_id}/scraped_pages/{slug}"
+		# `safe_child` on top of `slugify`: this folder is deleted right
+		# below, so it must never resolve outside this visitor's folder.
+		save_in_folder = str(safe_child(Path(f"sessions/{session_id}/scraped_pages"), slug))
+		# A previous attempt in another mode may have left its pages there.
+		shutil.rmtree(save_in_folder, ignore_errors=True)
 
-		with st.spinner("Scraping in progress (can take several minutes)..."):
+		with st.spinner(f"Scraping in {mode.label} mode (can take a few minutes)..."):
 			try:
 				ScrapingBeeProxyProvider.sync_scraper(
 					save_in=save_in_folder,
 					key_words=keywords,
 					page_results=int(page_results),
 					api_key=user_scrapingbee_key or None,
+					mode=mode_key,
 				)
 				# A prior failed attempt (this session) may have latched
 				# sb_quota_exhausted on — clear it now that a scrape with
@@ -740,11 +830,7 @@ def page_scraper() -> None:
 				st.stop()
 			except TargetSiteBlockedError as e:
 				logger.warning(f"Target site blocked the scrape: {e}")
-				st.error(
-					"The marketplace answered with a captcha instead of results, so "
-					"the scrape stopped after the first page to save your credits. "
-					"Try again later, or load the demo dataset below."
-				)
+				_offer_other_mode(e.mode, "the marketplace answered with a captcha instead of results.")
 				st.stop()
 			except Exception:  # noqa: BLE001
 				logger.exception("Scraping failed")
@@ -760,6 +846,16 @@ def page_scraper() -> None:
 				logger.exception("Page parsing failed")
 				st.error("Analyzing the scraped pages failed. See logs/app.log for details.")
 				st.stop()
+
+		if not raw_products:
+			# Pages came back, but with nothing we can read: the marketplace
+			# probably changed this route's structure.
+			logger.warning(f"No products found in {mode_key} mode for {keywords!r}")
+			_offer_other_mode(
+				mode_key, "the pages came back, but no product could be read from them."
+			)
+			st.stop()
+		st.session_state.get("failed_scrape_modes", set()).discard(mode_key)
 
 		_validate_and_insert(
 			raw_suppliers,
@@ -793,9 +889,15 @@ def page_aide() -> None:
 		2. Once logged in, your dashboard shows your API key at the
 		   top of the page, under **API Key** — copy it with the icon next to it.
 		3. The free plan includes a number of trial credits (check the
-		   exact amount on their pricing page, it can change). Each
-		   scraped page (about 40 products) costs **10 credits**, so 1,000
-		   free credits cover about 100 pages.
+		   exact amount on their pricing page, it can change). The cost
+		   depends on the scraping mode you pick on the **Scraper** page:
+		   - **Search API** — 10 credits per page (about 40 products, with
+		     every rating and certification names);
+		   - **Results page** — 75 credits per page (about 60 products,
+		     with the supplier "verified" badge).
+
+		   If the marketplace blocks one mode, the app stops at the first
+		   page and suggests the other one.
 		4. Come back to the **Scraper** page on this site and paste your key into the
 		   *"Your ScrapingBee key"* field — the *"Scrape live"* button
 		   stays disabled until you do.

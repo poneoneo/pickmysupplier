@@ -9,6 +9,13 @@ from urllib.parse import urlencode
 SEARCH_API_URL = "https://www.alibaba.com/search/api/proTextSearch"
 PAGE_SIZE = 40
 
+# The regular HTML results page. Its offers are only in the product cards
+# (read by `utils_scrapping.card_to_offer`) and it needs the stealth proxy +
+# JS rendering (75 credits/page) to get past the captcha — but it was still
+# open on 2026-12-26 when the search API above was captcha-blocked even in
+# stealth mode. Measured with real calls.
+RESULTS_PAGE_URL = "https://www.alibaba.com/trade/search"
+
 
 def urls_pusher(words: str, stop_at: int):
 	"""Yield one product search API URL per results page.
@@ -28,3 +35,20 @@ def urls_pusher(words: str, stop_at: int):
 			{"query": words, "pageSize": PAGE_SIZE, "langident": "en", "currency": "USD", "page": i}
 		)
 		yield f"{SEARCH_API_URL}?{query}"
+
+
+def results_page_urls(words: str, stop_at: int):
+	"""Yield one HTML results page URL per results page.
+
+	:param words: The search keywords.
+	:type words: str
+	:param stop_at: The number of pages to fetch (1 to `stop_at`).
+	:type stop_at: int
+	:return: A generator of URLs, `page=` last (see `urls_pusher`).
+	:rtype: Iterator[str]
+	"""
+	for i in range(1, stop_at + 1):
+		query = urlencode(
+			{"fsb": "y", "IndexArea": "product_en", "keywords": words, "tab": "all", "page": i}
+		)
+		yield f"{RESULTS_PAGE_URL}?{query}"
