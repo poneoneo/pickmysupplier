@@ -50,6 +50,7 @@ from sourcing_intel_cli.datasets import (
 	cleanup_stale_sessions,
 	dataset_label,
 	discover_databases,
+	safe_child,
 	slugify,
 )
 from sourcing_intel_cli.demo_data import generate_demo_data
@@ -792,7 +793,9 @@ def page_scraper() -> None:
 	if (clicked or retry) and keywords and user_scrapingbee_key:
 		session_id = _get_session_id()
 		slug = slugify(keywords)
-		save_in_folder = f"sessions/{session_id}/scraped_pages/{slug}"
+		# `safe_child` on top of `slugify`: this folder is deleted right
+		# below, so it must never resolve outside this visitor's folder.
+		save_in_folder = str(safe_child(Path(f"sessions/{session_id}/scraped_pages"), slug))
 		# A previous attempt in another mode may have left its pages there.
 		shutil.rmtree(save_in_folder, ignore_errors=True)
 
