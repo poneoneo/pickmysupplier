@@ -1,0 +1,32 @@
+<section class="ask" aria-labelledby="ask-title">
+	<h2 id="ask-title">Ask a question</h2>
+	<p class="note">Ask about the products and suppliers of this dataset in plain English. The answer is a table, with a chart when it helps.</p>
+	{% if examples %}
+	<ul class="examples">
+		{% for e in examples %}
+		<li><button type="button" class="example-q" data-question="{{ e.question }}" data-chart="{{ e.chart_value }}">{{ e.question }} <span class="note">({{ e.chart }})</span></button></li>
+		{% endfor %}
+	</ul>
+	{% endif %}
+	<form class="ask-form" method="post" action="/explore/ask" hx-post="/explore/ask" hx-target="#nl-result" hx-indicator="#nl-busy">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+		<input type="hidden" name="dataset" value="{{ form.dataset }}">
+		<label class="field grow">Your question
+			<input type="text" name="question" maxlength="500" placeholder="e.g. what are the 5 best-rated suppliers in China?" autocomplete="off" required>
+		</label>
+		<label class="field">Chart
+			<select name="chart">
+				<option value="auto">Auto (based on the question)</option>
+				<option value="none">Table only</option>
+				<option value="histogram">Histogram</option>
+				<option value="bar">Bar</option>
+				<option value="box">Box plot</option>
+				<option value="scatter">Scatter</option>
+				<option value="map">World map</option>
+			</select>
+		</label>
+		<button class="button primary" type="submit">Search</button>
+		<span id="nl-busy" class="htmx-indicator" role="status">Searching…</span>
+	</form>
+	<div id="nl-result" aria-live="polite"></div>
+</section>

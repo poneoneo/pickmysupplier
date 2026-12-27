@@ -7,7 +7,7 @@
 	<p class="lead">Prices, minimum orders, ratings and years of activity side by side, from a B2B marketplace search.</p>
 	<p class="actions">
 		<a class="button primary" href="/classic/scraper">Start a search</a>
-		<a class="button" href="/classic/explore">See an example (free)</a>
+		<a class="button" href="/explore?dataset=example">See an example (free)</a>
 	</p>
 </section>
 
@@ -57,7 +57,7 @@
 	<p class="note">Built from the example dataset. Click one to open the full example.</p>
 	<div class="chart-grid">
 		{% for c in charts %}
-		<a class="card chart-card" href="/classic/explore">
+		<a class="card chart-card" href="/explore?dataset=example">
 			<h3>{{ c.caption }}</h3>
 			{% with chart = c %}{% include "_chart.html" %}{% endwith %}
 		</a>

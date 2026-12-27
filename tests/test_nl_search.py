@@ -107,6 +107,20 @@ class TestApplyQuerySpec:
 		result = apply_query_spec(_df(), spec)
 		assert list(result["supplier_name"]) == ["Beta"]
 
+	def test_contains_is_a_literal_substring_not_a_regex(self):
+		import time
+
+		df = pd.DataFrame({"supplier_name": ["a" * 40 + "!", "Plain (a+)+$ literal", "other"]})
+		spec = {"filters": [{"column": "supplier_name", "op": "contains", "value": "(a+)+$"}]}
+		start = time.perf_counter()
+		result = apply_query_spec(df, spec)
+		assert time.perf_counter() - start < 1
+		assert list(result["supplier_name"]) == ["Plain (a+)+$ literal"]
+
+	def test_contains_is_case_insensitive(self):
+		spec = {"filters": [{"column": "supplier_name", "op": "contains", "value": "ET"}]}
+		assert list(apply_query_spec(_df(), spec)["supplier_name"]) == ["Beta"]
+
 	def test_sort_ascending(self):
 		spec = {"sort_by": "supplier_service_score", "ascending": True}
 		result = apply_query_spec(_df(), spec)

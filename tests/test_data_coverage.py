@@ -153,6 +153,20 @@ class TestExampleQuestions:
 		assert "trade assurance" not in questions.lower()
 		assert "supplier_service_score" in questions  # partially blank, still queryable
 
+	def test_moq_question_not_suggested_when_moq_unknown(self):
+		df = _scraped_df()
+		df["minimum_to_order"] = 0.0
+		df = mark_missing_values(df)
+		unavailable = unavailable_columns(df)
+		assert "minimum_to_order" in unavailable
+		questions = " ".join(q for q, _ in example_questions(df, unavailable))
+		assert "MOQ" not in questions
+
+	def test_moq_question_suggested_when_moq_known(self):
+		df = mark_missing_values(_scraped_df())
+		questions = " ".join(q for q, _ in example_questions(df, unavailable_columns(df)))
+		assert "MOQ" in questions
+
 	def test_complete_dataset_gets_the_verification_question(self):
 		df = mark_missing_values(_demo_like_df())
 		questions = " ".join(q for q, _ in example_questions(df, unavailable_columns(df)))
@@ -174,6 +188,10 @@ class TestUnavailableFieldsMentioned:
 
 	def test_ignores_fields_that_are_available(self):
 		assert unavailable_fields_mentioned("verified suppliers", ["trade_product"]) == []
+
+	@pytest.mark.parametrize("question", ["suppliers with a low MOQ", "smallest minimum order in China"])
+	def test_moq_wording(self, question):
+		assert unavailable_fields_mentioned(question, ["minimum_to_order"]) == ["minimum_to_order"]
 
 	def test_trade_assurance_wording(self):
 		assert unavailable_fields_mentioned(

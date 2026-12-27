@@ -17,6 +17,7 @@ searches to what can really be queried.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 
 import pandas as pd
 
@@ -66,6 +67,7 @@ _FIELD_KEYWORDS = {
 	"review_score": ("review score", "review_score"),
 	"shipping_time_score": ("shipping", "delivery"),
 	"supplier_service_score": ("service score", "service rating", "supplier_service"),
+	"minimum_to_order": ("moq", "minimum order", "minimum_to_order"),
 }
 
 # (question template, columns it needs, chart "Auto" picks for it). The
@@ -80,7 +82,7 @@ EXAMPLE_QUESTIONS: tuple[tuple[str, frozenset[str], str], ...] = (
 	("Compare the average shipping_time_score by supplier country.", frozenset({"shipping_time_score"}), "Bar"),
 	("Is there a correlation between review_count and review_score?", frozenset({"review_score"}), "Scatter"),
 	("Which 10 products have sold the most units?", frozenset(), "Bar"),
-	("What is the distribution of MOQ (minimum order quantity)?", frozenset(), "Histogram"),
+	("What is the distribution of MOQ (minimum order quantity)?", frozenset({"minimum_to_order"}), "Histogram"),
 	("Which countries are represented among the suppliers?", frozenset(), "World map"),
 	(
 		"List suppliers in {country} with at least 5 years as a Gold Supplier, sorted by minimum price.",
@@ -176,13 +178,19 @@ def _most_common_certification(df: pd.DataFrame) -> str:
 	return names.most_common(1)[0][0] if names else "CE"
 
 
-def example_questions(df: pd.DataFrame, unavailable: list[str]) -> list[tuple[str, str]]:
+def example_questions(
+	df: pd.DataFrame, unavailable: list[str], country_label: Callable[[str], str] | None = None
+) -> list[tuple[str, str]]:
 	"""Example questions this dataset can really answer, with their chart.
 
 	:param df: Products joined to suppliers, after `mark_missing_values`.
 	:type df: pd.DataFrame
 	:param unavailable: Output of `unavailable_columns(df)`.
 	:type unavailable: list[str]
+	:param country_label: Optional display name for the stored country put in
+		the questions (the search still understands it: the model is shown the
+		stored values).
+	:type country_label: Callable[[str], str] | None
 	:return: `(question, chart label)` pairs, filled with values present in
 		the data (most common country and certification).
 	:rtype: list[tuple[str, str]]
@@ -190,6 +198,8 @@ def example_questions(df: pd.DataFrame, unavailable: list[str]) -> list[tuple[st
 	countries = df["country_name"].dropna() if "country_name" in df.columns else pd.Series(dtype=str)
 	country = countries.value_counts().index[0] if not countries.empty else "China"
 	certification = _most_common_certification(df)
+	if country_label is not None:
+		country = country_label(country)
 	return [
 		(template.format(country=country, certification=certification), chart)
 		for template, required, chart in EXAMPLE_QUESTIONS
