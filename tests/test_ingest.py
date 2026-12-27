@@ -29,6 +29,24 @@ def test_ingest_page_from_cards_fixture(tmp_path):
 	assert len(df) == 3
 
 
+def test_ingest_closes_its_database_connections(tmp_path, monkeypatch):
+	"""A background scrape must be able to delete the DB right after ingesting (Windows locks open files)."""
+	import sourcing_intel_cli.ingest as ingest
+
+	engines = []
+	real = ingest.create_db_engine
+
+	def tracking(**kwargs):
+		engine = real(**kwargs)
+		engines.append(engine)
+		return engine
+
+	monkeypatch.setattr(ingest, "create_db_engine", tracking)
+	ingest_page(_html(), 1, tmp_path / "pages", str(tmp_path / "db" / "t"))
+	assert len(engines) == 1 and engines[0].pool.checkedin() == 0
+	(tmp_path / "db" / "t.sqlite").unlink()
+
+
 def test_two_pages_same_supplier_link_to_one_row(tmp_path):
 	html = _html()
 	ingest_page(html, 1, tmp_path / "p", str(tmp_path / "db" / "t"))
