@@ -207,15 +207,121 @@ def test_bad_request_refused(managers, tmp_path, mode, pages, key):
 	assert jm.latest(S1) is None
 
 
+def _sequence(*runs):
+	"""Scraper stand-in that runs the next of `runs` (scrapers) on each call."""
+	queue = list(runs)
+
+	def scraper(**kwargs):
+		return queue.pop(0)(**kwargs)
+
+	return scraper
+
+
+def _pages_scraper(*numbers: int):
+	"""Scraper stand-in delivering `_page(n)` for each given n, as pages 1, 2, …"""
+
+	def scraper(*, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+		for position, n in enumerate(numbers, start=1):
+			on_page(position, _page(n))
+
+	return scraper
+
+
+def _names(db_path: Path) -> list[str]:
+	return sorted(load_products_with_suppliers(db_path)["product_name"])
+
+
+def _session_files(tmp_path: Path) -> list[str]:
+	"""Every file and folder name under the session's db and scraped_pages folders."""
+	session = tmp_path / S1
+	return sorted(p.name for folder in ("db", "scraped_pages") if (session / folder).is_dir() for p in (session / folder).iterdir())
+
+
+def _blocked_on_page_1(*, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+	raise TargetSiteBlockedError("captcha", mode=mode)
+
+
+def _key_error_first(*, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+	raise ScrapingBeeKeyError("out of credits", reason="quota")
+
+
 def test_same_keywords_start_fresh(managers, tmp_path):
-	jm = managers(scraper=_fake_scraper(pages=1), sessions_root=tmp_path)
+	"""A successful re-run replaces the previous offers and raw pages."""
+	jm = managers(scraper=_sequence(_pages_scraper(2), _pages_scraper(1)), sessions_root=tmp_path)
 	first = _run(jm, jm.start(S1, "earbuds", "html", 1, KEY))
+	old_names = _names(first.db_path)
 	stale = tmp_path / S1 / "scraped_pages" / "earbuds" / "page_9"
 	stale.mkdir()
 	job = _run(jm, jm.start(S1, "earbuds", "html", 1, KEY))
 	assert job.state == "done" and job.db_path == first.db_path
-	assert len(load_products_with_suppliers(job.db_path)) == 3
+	new_names = _names(job.db_path)
+	assert len(new_names) == 3 and not set(new_names) & set(old_names)
 	assert not stale.exists()
+	assert _session_files(tmp_path) == ["earbuds", "sourcing_intel_earbuds.sqlite"]
+
+
+@pytest.mark.parametrize(
+	"second_run",
+	[_blocked_on_page_1, _key_error_first, _empty_scraper([]), _fake_scraper(pages=0, raise_exc=RuntimeError("x"))],
+	ids=["blocked", "key_error", "no_products", "failed"],
+)
+def test_rerun_without_any_product_keeps_the_previous_dataset(managers, tmp_path, second_run):
+	jm = managers(scraper=_sequence(_pages_scraper(1), second_run), sessions_root=tmp_path)
+	first = _run(jm, jm.start(S1, "earbuds", "html", 1, KEY))
+	before = _names(first.db_path)
+	job = _run(jm, jm.start(S1, "earbuds", "html", 2, KEY))
+	assert job.state != "done" and job.pages_done == 0 and job.db_path == first.db_path
+	assert _names(job.db_path) == before and len(before) == 3
+	assert (tmp_path / S1 / "scraped_pages" / "earbuds" / "page_1").is_dir()
+	# No staging leftovers, and only the real dataset is ever listed.
+	assert _session_files(tmp_path) == ["earbuds", "sourcing_intel_earbuds.sqlite"]
+
+
+def test_blocked_on_page_1_keeps_the_previous_dataset(managers, tmp_path):
+	jm = managers(scraper=_sequence(_pages_scraper(1), _blocked_on_page_1), sessions_root=tmp_path)
+	first = _run(jm, jm.start(S1, "earbuds", "html", 1, KEY))
+	job = _run(jm, jm.start(S1, "earbuds", "api", 1, KEY))
+	assert job.state == "blocked" and job.error_reason == "api"
+	assert len(load_products_with_suppliers(first.db_path)) == 3
+
+
+def test_key_error_keeps_the_previous_dataset(managers, tmp_path):
+	jm = managers(scraper=_sequence(_pages_scraper(1), _key_error_first), sessions_root=tmp_path)
+	first = _run(jm, jm.start(S1, "earbuds", "html", 1, KEY))
+	job = _run(jm, jm.start(S1, "earbuds", "html", 1, KEY))
+	assert job.state == "key_error" and job.error_reason == "quota"
+	assert len(load_products_with_suppliers(first.db_path)) == 3
+
+
+def test_progressive_rows_visible_during_a_rerun(managers, release, tmp_path):
+	"""Before its first product the re-run leaves the old offers readable; after it, its own rows show at once."""
+	page_1_stored = threading.Event()
+	may_start = threading.Event()
+
+	def slow_rerun(*, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+		may_start.wait(10)
+		on_page(1, _page(1))
+		page_1_stored.set()
+		release.wait(10)
+		on_page(2, _page(3))
+
+	jm = managers(scraper=_sequence(_pages_scraper(2), slow_rerun), sessions_root=tmp_path)
+	from sourcing_intel_cli.datasets import discover_databases
+
+	first = _run(jm, jm.start(S1, "earbuds", "html", 1, KEY))
+	old_names = _names(first.db_path)
+	job = jm.start(S1, "earbuds", "html", 2, KEY)
+	assert _names(job.db_path) == old_names
+	may_start.set()
+	assert page_1_stored.wait(10)
+	running = jm.get(S1, job.id)
+	assert running.state == "running" and running.pages_done == 1 and running.products == 3
+	page_1_names = _names(running.db_path)
+	assert len(page_1_names) == 3 and not set(page_1_names) & set(old_names)
+	assert discover_databases(first.db_path.parent) == [first.db_path]
+	release.set()
+	final = _run(jm, job)
+	assert final.state == "done" and len(_names(final.db_path)) == 6
 
 
 def test_page_without_products_stops_with_no_products(managers, tmp_path):
@@ -348,6 +454,22 @@ def test_on_finish_gets_the_final_snapshot_before_wait_returns(managers, tmp_pat
 	jm = managers(scraper=_fake_scraper(pages=2, block_at=2), sessions_root=tmp_path, on_finish=seen.append)
 	job = _run(jm, jm.start(S1, "earbuds", "api", 2, KEY))
 	assert [(j.id, j.state, j.error_reason, j.pages_done) for j in seen] == [(job.id, "blocked", "api", 1)]
+
+
+def test_on_finish_runs_before_the_final_state_is_published(managers, tmp_path):
+	"""A poll during on_finish still sees `running`, so it can never offer a retry on a mode not yet recorded as failed."""
+	states_seen: list[str] = []
+	holder: dict = {}
+
+	def on_finish(final: Job) -> None:
+		states_seen.append(final.state)
+		states_seen.append(holder["jm"].get(final.session_id, final.id).state)
+
+	jm = managers(scraper=_fake_scraper(pages=2, block_at=2), sessions_root=tmp_path, on_finish=on_finish)
+	holder["jm"] = jm
+	job = _run(jm, jm.start(S1, "earbuds", "api", 2, KEY))
+	assert states_seen == ["blocked", "running"]
+	assert job.state == "blocked" and jm.get(S1, job.id).state == "blocked"
 
 
 def test_on_finish_error_is_swallowed(managers, tmp_path):

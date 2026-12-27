@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
@@ -52,7 +53,10 @@ def load_products_with_suppliers(db_path: Path) -> pd.DataFrame:
       FROM Product
       JOIN Supplier ON Product.supplier_id = Supplier.id
       ORDER BY Product.id"""
-	with sqlite3.connect(db_path) as con:
+	# closing(), not the connection's own context manager: that one only
+	# commits, and the open file would stop a re-run of the same search from
+	# replacing this database on Windows.
+	with closing(sqlite3.connect(db_path)) as con:
 		return pd.read_sql_query(query, con)
 
 

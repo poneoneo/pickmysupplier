@@ -1,7 +1,7 @@
 {% from "_explore_macros.html" import field_error %}
-{% if oob %}{{ field_error("keywords-error", errors.keywords, True) }}{{ field_error("mode-error", errors.mode, True) }}{{ field_error("pages-error", errors.pages, True) }}{% endif %}
-{% if message %}
-<p class="callout" role="alert">{{ message }}{% if interrupted %} <a href="/explore">Open Explore</a>{% endif %}</p>
+{% if oob %}{{ field_error("keywords-error", errors.keywords, True) }}{{ field_error("mode-error", errors.mode, True) }}{{ field_error("pages-error", errors.pages, True) }}<div id="search-message" hx-swap-oob="innerHTML"></div>{% endif %}
+{% if interrupted %}
+<p class="callout" role="alert">{{ message }} <a href="/explore">Open Explore</a></p>
 {% elif job %}
 {% include "_job_progress.html" %}
 {% endif %}

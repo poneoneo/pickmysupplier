@@ -86,6 +86,31 @@ def test_blank_key_rejected_with_swappable_response(client):
 	assert "Add my key" in client.get("/credits").text
 
 
+@pytest.mark.parametrize(
+	("get_url", "slot"),
+	[("/key", "key-form-slot"), ("/key?slot=search-key-slot", "search-key-slot")],
+	ids=["nav", "search-page"],
+)
+def test_blank_key_error_goes_back_to_the_slot_the_form_was_opened_in(client, get_url, slot):
+	form = client.get(get_url).text
+	assert f'name="slot" value="{slot}"' in form
+	response = client.post("/key", data={"api_key": " ", "slot": slot, "csrf_token": client.csrf})
+	assert response.headers["HX-Retarget"] == f"#{slot}"
+	# The re-rendered form keeps aiming at the same slot.
+	assert f'name="slot" value="{slot}"' in response.text
+
+
+@pytest.mark.parametrize("slot", ["credits-pill", "job-area", "#x", "a" * 200, ""])
+def test_unknown_key_form_slot_falls_back_to_the_nav_slot(client, slot):
+	assert 'name="slot" value="key-form-slot"' in client.get("/key", params={"slot": slot}).text
+	response = client.post("/key", data={"api_key": " ", "slot": slot, "csrf_token": client.csrf})
+	assert response.headers["HX-Retarget"] == "#key-form-slot"
+
+
+def test_search_page_opens_the_key_form_for_its_own_slot(client):
+	assert 'hx-get="/key?slot=search-key-slot"' in client.get("/search").text
+
+
 def test_clear_key(client, fake_balance_590):
 	client.post("/key", data={"api_key": "KEY123456", "csrf_token": client.csrf})
 	response = client.post("/key/clear", data={"csrf_token": client.csrf})

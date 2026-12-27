@@ -32,7 +32,7 @@ class TestSlugify:
 
 	@pytest.mark.parametrize(
 		"keywords",
-		["../..", "../../..", "..\..\..", "/etc", "a/../../../b", "C:\Windows", "..", "."],
+		["../..", "../../..", r"..\..\..", "/etc", "a/../../../b", r"C:\Windows", "..", "."],
 	)
 	def test_never_produces_a_path(self, keywords):
 		# The slug becomes a folder that the Scraper page deletes before a

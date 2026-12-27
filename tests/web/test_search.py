@@ -67,6 +67,7 @@ def search_jobs(monkeypatch, fake):
 
 	make()
 	monkeypatch.setattr(credits, "credits_limiter", SlidingWindowLimiter(limit=1000, window_seconds=3600))
+	monkeypatch.setattr(search, "search_limiter", SlidingWindowLimiter(limit=1000, window_seconds=3600), raising=False)
 	monkeypatch.setattr(search, "_failed_modes", type(search._failed_modes)())
 	yield make
 	if fake.gate is not None:
@@ -147,7 +148,7 @@ def test_search_page_without_key(client):
 	assert "Search API" in html and "Results page" in html
 	assert "certification names" in html  # what a mode gains / lacks
 	assert re.search(r'<button[^>]*type="submit"[^>]*disabled', html)
-	assert 'hx-get="/key"' in html
+	assert 'hx-get="/key?slot=search-key-slot"' in html
 	assert 'value="1"' in html  # one page by default
 
 
@@ -309,12 +310,20 @@ def test_other_sessions_job_is_not_shown(client_a, client_b, fake_balance_590):
 	assert r.status_code == 286 and "was interrupted" in r.text and "Acme" not in r.text
 
 
+def _assert_message_only(response, text: str) -> None:
+	"""The answer goes to the message slot and leaves #job-area (live table, polling, Retry form) alone."""
+	assert response.status_code == 200 and text in response.text
+	assert response.headers.get("HX-Retarget") == "#search-message"
+	assert response.headers.get("HX-Reswap") == "innerHTML"
+	assert 'id="job"' not in response.text and "offer-rows" not in response.text
+
+
 def test_already_running(client_with_key_590, fake):
 	fake.gate = threading.Event()
 	_start(client_with_key_590, pages="2")
 	assert fake.page1_done.wait(10)
 	response = _start(client_with_key_590, keywords="headsets")
-	assert response.status_code == 200 and "A search is already running for you." in response.text
+	_assert_message_only(response, "A search is already running for you.")
 
 
 def test_server_busy(client_a, client_b, fake, fake_balance_590, search_jobs):
@@ -325,7 +334,96 @@ def test_server_busy(client_a, client_b, fake, fake_balance_590, search_jobs):
 	_start(client_a, pages="2")
 	assert fake.page1_done.wait(10)
 	response = _start(client_b)
-	assert response.status_code == 200 and "Server busy, try again in a minute." in response.text
+	_assert_message_only(response, "Server busy, try again in a minute.")
+
+
+def test_retry_answered_server_busy_keeps_the_failed_block(client_a, client_b, fake, fake_balance_590, search_jobs):
+	search_jobs(max_workers=1)
+	_add_key(client_a)
+	_add_key(client_b, "OTHERKEY123")
+	fake.block_at = 1
+	final = _start_and_finish(client_a, mode="api", pages="2")
+	job_id = re.search(r'name="job_id" value="([0-9a-f]+)"', final.text).group(1)
+	fake.block_at = None
+	fake.gate = threading.Event()
+	_start(client_b, pages="2")
+	assert fake.page1_done.wait(10)
+	retry = client_a.post("/search/retry", data={"job_id": job_id, "csrf_token": client_a.csrf}, headers=HTMX)
+	_assert_message_only(retry, "Server busy, try again in a minute.")
+
+
+def test_bad_input_leaves_the_running_search_alone(client_with_key_590, fake):
+	fake.gate = threading.Event()
+	_start(client_with_key_590, pages="2")
+	assert fake.page1_done.wait(10)
+	response = _start(client_with_key_590, keywords="   ")
+	_assert_message_only(response, "Enter the keywords")
+	assert 'class="field-error"' in response.text
+
+
+def test_started_search_clears_the_message_slot(client_with_key_590):
+	response = _start(client_with_key_590)
+	assert 'id="job"' in response.text
+	assert '<div id="search-message" hx-swap-oob="innerHTML"></div>' in response.text
+
+
+def test_search_page_has_a_message_slot_outside_the_job_area(client):
+	html = client.get("/search").text
+	assert html.index('id="search-message"') < html.index('id="job-area"')
+
+
+def test_busy_without_htmx_renders_the_message_on_the_page(client_with_key_590, fake):
+	fake.gate = threading.Event()
+	_start(client_with_key_590, pages="2")
+	assert fake.page1_done.wait(10)
+	page = _start(client_with_key_590, keywords="headsets", headers={})
+	assert "<html" in page.text and "A search is already running for you." in page.text
+	# The running search is still on the page, polling.
+	assert "/search/jobs/" in page.text and 'hx-trigger="every 2s"' in page.text
+
+
+# --- Per-connection limit on searches ------------------------------------------------
+
+
+TOO_MANY = "Too many searches from your connection — try again later."
+
+
+@pytest.fixture
+def two_searches_per_hour(monkeypatch):
+	from web.routes import search
+
+	monkeypatch.setattr(search, "search_limiter", SlidingWindowLimiter(limit=2, window_seconds=3600))
+
+
+def test_searches_are_limited_per_connection(client_with_key_590, fake, two_searches_per_hour):
+	_start_and_finish(client_with_key_590)
+	_start_and_finish(client_with_key_590, keywords="headsets")
+	response = _start(client_with_key_590, keywords="cables")
+	_assert_message_only(response, TOO_MANY)
+	assert len(fake.calls) == 2
+
+
+def test_retries_count_toward_the_search_limit(client_with_key_590, fake, two_searches_per_hour):
+	fake.block_at = 1
+	_start_and_finish(client_with_key_590, mode="api")
+	final = _start_and_finish(client_with_key_590, mode="api", keywords="headsets")
+	job_id = re.search(r'name="job_id" value="([0-9a-f]+)"', final.text).group(1)
+	retry = client_with_key_590.post(
+		"/search/retry", data={"job_id": job_id, "csrf_token": client_with_key_590.csrf}, headers=HTMX
+	)
+	_assert_message_only(retry, TOO_MANY)
+	assert len(fake.calls) == 2
+
+
+def test_refused_starts_do_not_use_up_the_limit(client_with_key_590, fake, two_searches_per_hour):
+	fake.gate = threading.Event()
+	first = _start(client_with_key_590, pages="2")
+	assert fake.page1_done.wait(10)
+	for _ in range(3):
+		_assert_message_only(_start(client_with_key_590, keywords="x"), "A search is already running for you.")
+	fake.gate.set()
+	_poll_until_286(client_with_key_590, _job_id(first.text))
+	assert 'id="job"' in _start(client_with_key_590, keywords="headsets").text
 
 
 # --- End states ---------------------------------------------------------------------

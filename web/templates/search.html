@@ -42,7 +42,7 @@
 	{% if not has_key %}
 	<div class="callout">
 		Searching uses your own free ScrapingBee key.
-		<button type="button" class="credits-link" hx-get="/key" hx-target="#search-key-slot" hx-swap="innerHTML">Add my key</button>
+		<button type="button" class="credits-link" hx-get="/key?slot=search-key-slot" hx-target="#search-key-slot" hx-swap="innerHTML">Add my key</button>
 		<a href="/help">Where to find one</a>
 		<div id="search-key-slot"></div>
 	</div>
@@ -50,5 +50,7 @@
 	<button class="button primary" type="submit" form="search-form"{% if not has_key %} disabled{% endif %}>Start the search</button>
 </div>
 
+{# Why a search did not start: kept apart so the search on screen (table, polling, Retry form) stays. #}
+<div id="search-message" aria-live="polite">{% if not interrupted %}{% include "_search_message.html" %}{% endif %}</div>
 <div id="job-area" aria-live="polite">{% include "_search_result.html" %}</div>
 {% endblock %}

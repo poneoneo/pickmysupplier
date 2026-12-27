@@ -42,6 +42,53 @@ def test_min_rating_hides_unrated_and_counts_them():
 	assert r.hidden_unrated == 1
 
 
+def _both_unknown() -> pd.DataFrame:
+	"""x: no MOQ nor rating; y: unrated, MOQ 50; z: unknown MOQ, rated 4.0; w: unrated, over the MOQ limit."""
+	nan = float("nan")
+	return pd.DataFrame(
+		{
+			"short_name": ["x", "y", "z", "w"],
+			"supplier_name": ["s1", "s2", "s3", "s4"],
+			"min_price": [1.0, 2.0, 3.0, 4.0],
+			"minimum_to_order": [nan, 50, nan, 5000],
+			"review_score": [nan, nan, 4.0, nan],
+			"review_count": [0, 0, 5, 0],
+		}
+	)
+
+
+def test_hidden_counts_are_what_each_toggle_would_reveal():
+	"""An offer hidden by both criteria (or past the MOQ limit) is counted by neither toggle."""
+	r = filter_offers(_both_unknown(), OfferFilter(quantity=200, min_rating=3.5))
+	assert r.offers.empty
+	assert r.hidden_unrated == 1  # y only: x stays hidden for its unknown MOQ, w is over the limit
+	assert r.hidden_unknown_moq == 1  # z only: x stays hidden as unrated
+	assert r.excluded_by_moq == 1
+
+
+def test_hidden_counts_match_the_offers_a_toggle_reveals():
+	df = _both_unknown()
+	base = filter_offers(df, OfferFilter(quantity=200, min_rating=3.5))
+	unrated_on = filter_offers(df, OfferFilter(quantity=200, min_rating=3.5, show_unrated=True))
+	moq_on = filter_offers(df, OfferFilter(quantity=200, min_rating=3.5, show_unknown_moq=True))
+	assert len(unrated_on.offers) - len(base.offers) == base.hidden_unrated
+	assert len(moq_on.offers) - len(base.offers) == base.hidden_unknown_moq
+	# With one toggle on, the other count includes the offer failing both.
+	assert unrated_on.hidden_unknown_moq == 2 and moq_on.hidden_unrated == 2
+
+
+def test_unknown_moq_below_min_rating_is_not_counted_as_hidden_unknown_moq():
+	nan = float("nan")
+	df = pd.DataFrame(
+		{
+			"short_name": ["x"], "supplier_name": ["s1"], "min_price": [1.0],
+			"minimum_to_order": [nan], "review_score": [2.0], "review_count": [3],
+		}
+	)
+	r = filter_offers(df, OfferFilter(quantity=200, min_rating=4.0))
+	assert r.hidden_unknown_moq == 0 and r.hidden_unrated == 0
+
+
 def test_no_filter_keeps_everything_sorted_by_price():
 	r = filter_offers(_offers(), OfferFilter())
 	assert list(r.offers["min_price"]) == [3.20, 4.00, 5.80, 6.47, 15.99]

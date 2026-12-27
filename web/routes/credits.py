@@ -17,6 +17,9 @@ from web.sessions import require_csrf, session_id
 
 router = APIRouter()
 
+# Elements the key form can be opened in: the nav's slot (default) and the Search page's.
+KEY_FORM_SLOTS = ("key-form-slot", "search-key-slot")
+
 # Each pill refresh is a ScrapingBee call: cap them per client network.
 credits_limiter = SlidingWindowLimiter(limit=120, window_seconds=3600)
 
@@ -92,26 +95,43 @@ def credits(request: Request) -> HTMLResponse:
 	return _pill(request)
 
 
+def key_form_slot(raw: str | None) -> str:
+	"""Id of the element the key form lives in (its error answer is swapped back there).
+
+	:param raw: submitted slot id
+	:type raw: str | None
+	:return: ``raw`` if it is one of ``KEY_FORM_SLOTS``, else the nav's slot
+	:rtype: str
+	"""
+	return raw if raw in KEY_FORM_SLOTS else KEY_FORM_SLOTS[0]
+
+
 @router.get("/key", response_class=HTMLResponse)
-def key_form(request: Request) -> HTMLResponse:
+def key_form(request: Request, slot: str = "") -> HTMLResponse:
 	"""Inline form to add or remove the key; shows only the masked key.
 
 	:param request: current request
 	:type request: Request
+	:param slot: id of the element the form is opened in (see ``KEY_FORM_SLOTS``)
+	:type slot: str
 	:return: form fragment
 	:rtype: HTMLResponse
 	"""
-	return render(request, "_key_form.html", masked=key_store.masked(session_id(request)))
+	return render(request, "_key_form.html", masked=key_store.masked(session_id(request)), slot=key_form_slot(slot))
 
 
 @router.post("/key", response_class=HTMLResponse, dependencies=[Depends(require_csrf)])
-def save_key(request: Request, api_key: str = Form("", max_length=500)) -> HTMLResponse:
+def save_key(
+	request: Request, api_key: str = Form("", max_length=500), slot: str = Form("")
+) -> HTMLResponse:
 	"""Keep the visitor's key in server memory and return the refreshed pill.
 
 	:param request: current request
 	:type request: Request
 	:param api_key: key as pasted
 	:type api_key: str
+	:param slot: id of the element the form lives in (see ``KEY_FORM_SLOTS``)
+	:type slot: str
 	:return: "Checking" pill with ``HX-Trigger: credits-changed`` (the form with an error if empty)
 	:rtype: HTMLResponse
 	"""
@@ -119,11 +139,12 @@ def save_key(request: Request, api_key: str = Form("", max_length=500)) -> HTMLR
 	try:
 		key_store.set(sid, api_key)
 	except ValueError:
+		target = key_form_slot(slot)
 		response = render(
-			request, "_key_form.html", masked=key_store.masked(sid), error="Paste your ScrapingBee key first."
+			request, "_key_form.html", masked=key_store.masked(sid), slot=target, error="Paste your ScrapingBee key first."
 		)
 		# htmx 2 does not swap 4xx answers, so answer 200 and aim the form at its own slot.
-		response.headers["HX-Retarget"] = "#key-form-slot"
+		response.headers["HX-Retarget"] = f"#{target}"
 		response.headers["HX-Reswap"] = "innerHTML"
 		return response
 	# The nav refreshes the balance itself on credits-changed: no second ScrapingBee call here.

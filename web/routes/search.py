@@ -22,6 +22,7 @@ from sourcing_intel_cli.proxies_providers import DEFAULT_SCRAPE_MODE, SCRAPE_MOD
 from web.datasets_web import EXAMPLE_KEY, list_datasets
 from web.jobs import MAX_PAGES, AlreadyRunning, Job, JobManager, ServerBusy
 from web.keys import key_store
+from web.rate_limit import SlidingWindowLimiter, client_key
 from web.rendering import render
 from web.routes.credits import INVALID_MESSAGE, QUOTA_MESSAGE, balance_state
 from web.routes.explore import COLUMNS, offer_view
@@ -39,6 +40,11 @@ FAILED = "The search failed. Try again in a moment."
 NOT_RETRYABLE = "Only a search the marketplace blocked can be retried in the other mode."
 BLOCKED_REASON = "the marketplace answered with a captcha instead of results."
 NO_PRODUCTS_REASON = "the pages came back, but no product could be read from them."
+TOO_MANY_SEARCHES = "Too many searches from your connection — try again later."
+
+# Started searches (new or retried) per client network: garbage keys must not
+# keep the server's few scrape slots busy.
+search_limiter = SlidingWindowLimiter(limit=20, window_seconds=3600)
 
 # Modes that failed (blocked or no products) per session, most recently used last.
 _failed_modes: OrderedDict[str, set[str]] = OrderedDict()
@@ -315,7 +321,11 @@ def _start_response(
 	"""Answer a start / retry request: the new job's progress block, or why it did not start.
 
 	htmx requests get a fragment for ``#job-area`` (field errors swapped out of
-	band); plain form posts get the whole page.
+	band) when a job started or the retried one is gone; any other refusal
+	(field errors, no key, already running, busy, limit…) is retargeted to
+	``#search-message``, so the search already on screen (its live table, its
+	polling, its Retry form) is never wiped. Plain form posts get the whole
+	page, with the visitor's running search if there is one.
 
 	:param request: current request
 	:type request: Request
@@ -341,8 +351,18 @@ def _start_response(
 	context.update(errors=errors or {}, message=message, interrupted=interrupted, initial=True, previous=previous)
 	if job is not None:
 		context.update(_status_context(job, rows=[], shown=0, seen=0, sid=sid))
+	refused = job is None and not interrupted
 	if request.headers.get("HX-Request") == "true":
+		if refused:
+			response = render(request, "_search_message.html", oob=True, **context)
+			response.headers["HX-Retarget"] = "#search-message"
+			response.headers["HX-Reswap"] = "innerHTML"
+			return response
 		return render(request, "_search_result.html", oob=True, **context)
+	if refused:
+		running = job_manager.latest(sid)
+		if running is not None and running.state == "running":
+			context.update(_status_context(running, rows=[], shown=0, seen=0, sid=sid))
 	return render(request, "search.html", nav_active="search", **context)
 
 
@@ -380,6 +400,9 @@ def _launch(
 	key = key_store.get(sid)
 	if key is None:
 		return _start_response(request, sid, form, message="Add your ScrapingBee key first (Add my key, top right).")
+	client = client_key(request.client.host if request.client else None)
+	if not search_limiter.has_room(client):
+		return _start_response(request, sid, form, message=TOO_MANY_SEARCHES)
 	try:
 		job = job_manager.start(sid, keywords, mode, pages, key, dataset_suffix=dataset_suffix)
 	except AlreadyRunning:
@@ -388,6 +411,8 @@ def _launch(
 		return _start_response(request, sid, form, message="Server busy, try again in a minute.")
 	except ValueError:
 		return _start_response(request, sid, form, message=FAILED)
+	# Only started searches count: a refused one (busy, already running) costs nothing.
+	search_limiter.record(client)
 	return _start_response(request, sid, form, job=job, previous=previous)
 
 
@@ -554,8 +579,8 @@ def progress(
 		return response
 	rows: list[dict] = []
 	shown = max(shown, 0)
-	# The previous database of these keywords is deleted when the job starts:
-	# read nothing before the first page is stored.
+	# Until the job's first page with products is stored, job.db_path may still
+	# hold a previous search with the same keywords: read nothing before that.
 	offer_count = supplier_count = 0
 	if job.pages_done >= 1:
 		offers = mark_missing_values(load_products_with_suppliers(job.db_path))

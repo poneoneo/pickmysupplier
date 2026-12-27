@@ -4,7 +4,8 @@ Sync Playwright (used by the scraper) cannot run inside FastAPI's asyncio
 loop, so each visitor's scrape runs in a small thread pool. Every result
 page is parsed, quality-checked and written to the search's SQLite database
 as soon as it arrives: if the target site blocks page 2, page 1's offers are
-already stored. At most one running search per visitor and ``max_workers``
+already stored. A search re-run with the same keywords replaces the previous
+offers only once it has stored products of its own. At most one running search per visitor and ``max_workers``
 on the whole server.
 
 A job's state lives in memory only (a container restart interrupts running
@@ -20,6 +21,7 @@ progress; tests use ``wait(job_id, timeout)`` to block until a job ends.
 """
 
 import dataclasses
+import os
 import re
 import secrets
 import shutil
@@ -50,6 +52,10 @@ MAX_WORKERS = 3
 MAX_PAGES = 50
 JOB_TTL_SECONDS = 48 * 3600
 MAX_ENTRIES = 1_000
+REPLACE_ATTEMPTS = 5
+STAGING_PREFIX = ".staging_"
+"""Prefix of a re-run's database and pages folder until its first product: never
+matches ``discover_databases``' ``sourcing_intel_*.sqlite``, so Explore never lists it."""
 _SESSION_ID = re.compile(r"[0-9a-f]{12}")
 _DATASET_SUFFIX = re.compile(r"[a-z0-9_]{1,16}")
 
@@ -82,7 +88,9 @@ class Job:
 	:type mode: str
 	:param pages: number of result pages requested
 	:type pages: int
-	:param db_path: SQLite database the offers are written to
+	:param db_path: the search's SQLite database; holds this job's offers once
+		``pages_done >= 1`` (before that, a previous search with the same
+		keywords may still be there: read it only from then on)
 	:type db_path: Path
 	:param started_at: start time (manager clock)
 	:type started_at: float
@@ -124,6 +132,75 @@ class Job:
 		if self.state != "running":
 			return None
 		return max(self.pages - self.pages_done, 0) * SCRAPE_MODES[self.mode].seconds_per_page
+
+
+def _replace_file(source: Path, destination: Path) -> None:
+	"""``os.replace`` that retries a few times while Windows reports the destination in use.
+
+	A page reading the previous database at that very moment holds it open for
+	a few milliseconds; elsewhere the first attempt always succeeds.
+
+	:param source: file to move
+	:type source: Path
+	:param destination: file to overwrite
+	:type destination: Path
+	:return: None
+	:rtype: None
+	:raises PermissionError: if the destination is still in use after the retries
+	"""
+	for attempt in range(REPLACE_ATTEMPTS):
+		try:
+			os.replace(source, destination)
+			return
+		except PermissionError:
+			if attempt == REPLACE_ATTEMPTS - 1:
+				raise
+			time.sleep(0.1 * (attempt + 1))
+
+
+def _promote(staging_db: Path, live_db: Path, staging_pages: Path, live_pages: Path) -> Path:
+	"""Make a re-run's staging database (and raw pages) the search's live ones.
+
+	Called once, when the first page with products has been stored: the
+	previous offers of these keywords are replaced only then. The database
+	is swapped first and atomically; the raw pages folder (an archive the
+	site never shows) is swapped on a best-effort basis.
+
+	:param staging_db: database the first page was written to
+	:type staging_db: Path
+	:param live_db: the search's database, as listed in Explore
+	:type live_db: Path
+	:param staging_pages: folder the first page was saved in
+	:type staging_pages: Path
+	:param live_pages: the search's raw pages folder
+	:type live_pages: Path
+	:return: the folder the next pages should be saved in
+	:rtype: Path
+	"""
+	_replace_file(staging_db, live_db)
+	shutil.rmtree(live_pages, ignore_errors=True)
+	try:
+		staging_pages.replace(live_pages)
+	except OSError as e:
+		logger.warning(f"Raw pages folder not swapped ({type(e).__name__}), next pages go to a fresh one")
+	return live_pages
+
+
+def _remove_staging(staging_db: Path, staging_pages: Path) -> None:
+	"""Delete a search's staging database and pages folder, if any (never raises).
+
+	:param staging_db: staging database
+	:type staging_db: Path
+	:param staging_pages: staging pages folder
+	:type staging_pages: Path
+	:return: None
+	:rtype: None
+	"""
+	try:
+		staging_db.unlink(missing_ok=True)
+	except OSError as e:
+		logger.warning(f"Staging database not removed ({type(e).__name__})")
+	shutil.rmtree(staging_pages, ignore_errors=True)
 
 
 def _scrub(text: str, secret: str) -> str:
@@ -225,9 +302,12 @@ class JobManager:
 	) -> Job:
 		"""Register a scrape and run it in the background.
 
-		The search's scraped-pages folder is emptied and its database deleted
-		before the first page, so the same keywords always start fresh. A
-		``dataset_suffix`` gives the search its own folder and database
+		The same keywords start fresh, but never at the cost of the offers
+		already paid for: pages go to a hidden staging database and folder
+		until the first one with products is stored, which then replaces the
+		search's previous database and folder at once (later pages go straight
+		to the live ones). A run that stores no product leaves the previous
+		dataset untouched. A ``dataset_suffix`` gives the search its own folder and database
 		(``…_<slug>.<suffix>.sqlite``), so a retry leaves the first attempt's
 		offers alone.
 
@@ -316,27 +396,34 @@ class JobManager:
 		"""
 		session_dir = self._root / job.session_id
 		report_path = session_dir / "data_quality_report.json"
-		db_name = str(job.db_path)[: -len(".sqlite")]
 		state: JobState = "failed"
 		reason: str | None = None
 
+		staging_db = job.db_path.with_name(STAGING_PREFIX + job.db_path.name)
+		staging_pages = pages_dir.with_name(STAGING_PREFIX + pages_dir.name)
+		# Where the next page goes: the staging pair until the first page with
+		# products is stored, then the live pair.
+		target = {"pages": staging_pages, "db": staging_db}
+
 		def on_page(page_number: int, content: str) -> None:
-			result = ingest_page(content, page_number, pages_dir, db_name, report_path)
-			with self._lock:
+			db_name = str(target["db"])[: -len(".sqlite")]
+			result = ingest_page(content, page_number, target["pages"], db_name, report_path)
+			if target["db"] == staging_db:
 				# First page actually delivered, not page 1: a page skipped for
 				# an HTTP error never reaches this callback, and every further
 				# page costs the visitor credits.
-				no_products = job.pages_done == 0 and result.products == 0
-				if not no_products:
-					job.pages_done = page_number
-					job.products += result.products
-			if no_products:
-				raise _NoProducts
+				if result.products == 0:
+					raise _NoProducts
+				target["pages"] = _promote(staging_db, job.db_path, staging_pages, pages_dir)
+				target["db"] = job.db_path
+			# pages_done >= 1 only once the live database holds this search's
+			# rows: the Search page reads job.db_path from then on.
+			with self._lock:
+				job.pages_done = page_number
+				job.products += result.products
 
 		try:
-			if pages_dir.exists():
-				shutil.rmtree(pages_dir)
-			job.db_path.unlink(missing_ok=True)
+			_remove_staging(staging_db, staging_pages)
 			self._scraper(
 				save_in=str(pages_dir),
 				key_words=job.keywords,
@@ -358,18 +445,25 @@ class JobManager:
 			details = _scrub("".join(traceback.format_exception(e)), api_key)
 			logger.error(f"Scrape job {job.id} failed ({type(e).__name__}):\n{details}")
 		finally:
+			# Nothing stored by this run (or already promoted): the previous
+			# dataset of these keywords stays exactly as it was.
+			_remove_staging(staging_db, staging_pages)
 			with self._lock:
-				job.state = state
-				job.error_reason = reason
-				job.finished_at = self._clock()
-				summary = f"{state}, {job.pages_done} page(s), {job.products} product(s)"
-				event = self._finished.get(job.id)
-				final = dataclasses.replace(job)
+				final = dataclasses.replace(job, state=state, error_reason=reason, finished_at=self._clock())
+			# on_finish first (outside the lock), the final state second: a poll
+			# in between still sees "running" instead of a final state whose
+			# side effects (e.g. the failed mode) are not recorded yet.
 			if self._on_finish is not None:
 				try:
 					self._on_finish(final)
 				except Exception as e:  # noqa: BLE001
 					logger.error(f"Scrape job {job.id}: on_finish failed ({type(e).__name__})")
+			with self._lock:
+				job.state = final.state
+				job.error_reason = final.error_reason
+				job.finished_at = final.finished_at
+				summary = f"{state}, {job.pages_done} page(s), {job.products} product(s)"
+				event = self._finished.get(job.id)
 			if event is not None:
 				event.set()
 		logger.info(f"Scrape job {job.id} ended: {summary}")

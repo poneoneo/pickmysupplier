@@ -58,9 +58,11 @@ class Pick:
 def filter_offers(df: pd.DataFrame, flt: OfferFilter) -> FilterResult:
 	"""Filtre les offres puis les trie par prix croissant (tri stable).
 
-	Chaque compteur est calculé sur la table d'entrée complète, critère par
-	critère : une offre qui échoue aux deux critères est comptée dans chacun.
-	L'entrée n'est pas modifiée.
+	``hidden_unrated`` / ``hidden_unknown_moq`` comptent ce que cocher la case
+	correspondante ferait apparaître : chacun ne compte que les offres qui
+	passent tous les autres critères (dont la limite de MOQ). Une offre sans
+	note **et** à MOQ inconnue n'est donc comptée dans aucun des deux tant que
+	les deux cases sont décochées. L'entrée n'est pas modifiée.
 
 	:param df: offres (après ``mark_missing_values``).
 	:type df: pd.DataFrame
@@ -69,25 +71,25 @@ def filter_offers(df: pd.DataFrame, flt: OfferFilter) -> FilterResult:
 	:return: offres retenues et compteurs.
 	:rtype: FilterResult
 	"""
-	keep = pd.Series(True, index=df.index)
-	excluded_by_moq = hidden_unknown_moq = hidden_unrated = 0
+	everything = pd.Series(True, index=df.index)
+	nothing = pd.Series(False, index=df.index)
+	# Hard limits (always applied) and toggleable hidings, per criterion.
+	moq_ok, unknown_hidden = everything, nothing
 	if flt.quantity is not None:
 		moq = df[MOQ_COLUMN]
-		too_high = moq > flt.quantity
-		unknown = moq.isna()
-		excluded_by_moq = int(too_high.sum())
-		keep &= ~too_high
+		moq_ok = ~(moq > flt.quantity)
 		if not flt.show_unknown_moq:
-			hidden_unknown_moq = int(unknown.sum())
-			keep &= ~unknown
+			unknown_hidden = moq.isna()
+	rating_ok, unrated_hidden = everything, nothing
 	if flt.min_rating is not None:
 		rating = df[RATING_COLUMN]
-		too_low = rating < flt.min_rating
-		unrated = rating.isna()
-		keep &= ~too_low
+		rating_ok = ~(rating < flt.min_rating)
 		if not flt.show_unrated:
-			hidden_unrated = int(unrated.sum())
-			keep &= ~unrated
+			unrated_hidden = rating.isna()
+	excluded_by_moq = int((~moq_ok).sum())
+	hidden_unrated = int((unrated_hidden & moq_ok & ~unknown_hidden & rating_ok).sum())
+	hidden_unknown_moq = int((unknown_hidden & rating_ok & ~unrated_hidden & moq_ok).sum())
+	keep = moq_ok & rating_ok & ~unknown_hidden & ~unrated_hidden
 	offers = df[keep].sort_values(PRICE_COLUMN, kind="stable").reset_index(drop=True)
 	return FilterResult(offers, hidden_unrated, hidden_unknown_moq, excluded_by_moq)
 

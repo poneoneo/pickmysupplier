@@ -307,6 +307,18 @@ class TestOnPageCallback:
 		)
 		assert seen == [(1, "<html>1</html>"), (2, "<html>2</html>")]
 
+	def test_pages_handed_to_on_page_are_not_kept_in_memory(self):
+		stub = _SequentialStubAPIRequest([_StubResponse(200, "<html>1</html>"), _StubResponse(200, "<html>2</html>")])
+		kept = _collect_html_pages(
+			stub, "e", "k", "earbuds", 2, _NoOpProgress(), None, mode="html", on_page=lambda n, h: None,
+		)
+		assert kept == []
+
+	def test_without_on_page_every_page_is_returned(self):
+		stub = _SequentialStubAPIRequest([_StubResponse(200, "<html>1</html>"), _StubResponse(200, "<html>2</html>")])
+		kept = _collect_html_pages(stub, "e", "k", "earbuds", 2, _NoOpProgress(), None, mode="html")
+		assert kept == ["<html>1</html>", "<html>2</html>"]
+
 	def test_captcha_on_page_2_after_page_1_was_delivered(self):
 		seen = []
 		stub = _SequentialStubAPIRequest([_StubResponse(200, "<html>1</html>"), _StubResponse(200, CAPTCHA_PAGE)])

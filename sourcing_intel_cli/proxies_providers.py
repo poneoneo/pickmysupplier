@@ -314,11 +314,13 @@ def _collect_html_pages(
 	:param on_page: Called as `on_page(page_number, html)` (1-based, in URL
 		order) right after each valid page, before the next is fetched. A
 		page skipped for a failed HTTP status does not trigger it. An
-		exception it raises stops the collection and propagates.
+		exception it raises stops the collection and propagates. Pages handed
+		to it are not kept (the returned list stays empty).
 	:type on_page: PageCallback | None
 	:raises TargetSiteBlockedError: As soon as one page comes back as the
 		target site's captcha page — no further page is requested.
-	:return: The HTML content of every page that responded OK, in order.
+	:return: Without `on_page`, the HTML content of every page that
+		responded OK, in order; with `on_page`, an empty list.
 	:rtype: list[str]
 	"""
 	html_pages: list[str] = []
@@ -342,9 +344,11 @@ def _collect_html_pages(
 				mode=mode,
 			)
 		progress.start_task(task)
-		html_pages.append(html)
 		if on_page is not None:
+			# Handed over, not kept: a long scrape would otherwise hold every page in memory.
 			on_page(page_number, html)
+		else:
+			html_pages.append(html)
 		progress.update(task, advance=100 / page_results)
 		logger.info(f"Closing the page {url.split('page=')[1]} ... ")
 	return html_pages
