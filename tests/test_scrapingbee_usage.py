@@ -124,3 +124,51 @@ def test_key_never_logged(caplog_loguru):
 		with pytest.raises(RuntimeError):
 			fetch_credit_balance("SECRETKEY123", opener=opener)
 	assert "SECRETKEY123" not in caplog_loguru.text
+
+
+_KEY = "SECRET" + "KEY123"
+
+
+def _assert_key_free(error: BaseException, key: str) -> None:
+	import traceback
+
+	assert key not in str(error)
+	assert key not in repr(error)
+	assert key not in "".join(traceback.format_exception(error))
+	assert error.__context__ is None and error.__cause__ is None
+
+
+def test_http_client_exception_is_unreachable_and_key_free():
+	import http.client
+
+	with pytest.raises(RuntimeError, match="Could not reach ScrapingBee") as e:
+		fetch_credit_balance(_KEY, opener=_raises(http.client.IncompleteRead(b"x")))
+	_assert_key_free(e.value, _KEY)
+	with pytest.raises(RuntimeError, match="Could not reach ScrapingBee"):
+		fetch_credit_balance(_KEY, opener=_raises(http.client.BadStatusLine("x")))
+
+
+def test_failure_reading_401_body_is_unreachable():
+	import http.client
+
+	class _BadBody(io.BytesIO):
+		def read(self, *args):
+			raise http.client.IncompleteRead(b"")
+
+	def opener(url, timeout=None):
+		raise urllib.error.HTTPError(url, 401, "err", {}, _BadBody())
+
+	with pytest.raises(RuntimeError, match="Could not reach ScrapingBee") as e:
+		fetch_credit_balance(_KEY, opener=opener)
+	_assert_key_free(e.value, _KEY)
+
+
+def test_raised_errors_hold_no_key_context():
+	for opener in (
+		_http_error(401, b"Invalid api key"),
+		_raises(urllib.error.URLError("https://x/?api_key=SECRETKEY123")),
+		_fake(b"garbage"),
+	):
+		with pytest.raises((RuntimeError, ScrapingBeeKeyError)) as e:
+			fetch_credit_balance(_KEY, opener=opener)
+		_assert_key_free(e.value, _KEY)

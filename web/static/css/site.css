@@ -135,3 +135,19 @@ h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
 .chart-details { margin-top: 1rem; }
 .chart-details summary { cursor: pointer; font-weight: 600; }
 .fixed-charts .chart-grid { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+
+/* Credits pill and key form */
+.credits-pill { position: relative; display: inline-flex; align-items: center; gap: 0.5rem; }
+.credits-pill .num { font-family: var(--font-mono); }
+.credits-bad { color: #b45309; font-weight: 500; }
+.credits-reason { display: none; }
+.credits-link { background: none; border: 1px solid #e2e8f0; border-radius: 999px; padding: 0.15rem 0.7rem; color: #0f766e; font: inherit; cursor: pointer; }
+.credits-link:hover { border-color: #0f766e; }
+#key-form-slot:empty { display: none; }
+#key-form-slot { position: absolute; right: 0; top: 2.4rem; z-index: 10; }
+.key-form { display: grid; gap: 0.5rem; width: min(22rem, 90vw); padding: 1rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 4px 16px rgb(15 23 42 / 0.12); font-family: Inter, sans-serif; color: #0f172a; }
+.key-form p { margin: 0; font-size: 0.8125rem; color: #64748b; }
+.key-form input[type="password"] { padding: 0.4rem 0.6rem; border: 1px solid #e2e8f0; border-radius: 6px; font-family: var(--font-mono); }
+.key-form button { padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid #0f766e; background: #0f766e; color: #fff; cursor: pointer; font: inherit; }
+.key-form button[type="button"] { background: transparent; color: #0f766e; }
+.key-form .key-error { color: #b45309; }

@@ -1,0 +1,16 @@
+<span class="credits-pill" id="credits-pill">
+{% if state == "ok" %}
+	<span class="credits-label">Credits</span> <span class="num">{{ "{:,}".format(remaining) }} / {{ "{:,}".format(maximum) }}</span>
+{% elif state == "refused" %}
+	<span class="credits-bad" title="{{ reason }}">Key not working</span>
+	<span class="credits-reason">{{ reason }}</span>
+{% elif state == "unavailable" %}
+	<span class="credits-bad">Credits unavailable</span>
+{% endif %}
+{% if state == "none" %}
+	<button type="button" class="credits-link" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">Add my key</button>
+{% else %}
+	<button type="button" class="credits-link" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">{{ masked }}</button>
+{% endif %}
+	<div id="key-form-slot"></div>
+</span>

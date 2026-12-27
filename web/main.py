@@ -11,6 +11,7 @@ from loguru import logger
 from starlette.middleware.sessions import SessionMiddleware
 
 from web.rendering import BASE_DIR
+from web.routes.credits import router as credits_router
 from web.routes.explore import router as explore_router
 from web.routes.nl import router as nl_router
 from web.routes.pages import router as pages_router
@@ -62,6 +63,7 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 		return {"status": "ok"}
 
 	app.include_router(pages_router)
+	app.include_router(credits_router)
 	app.include_router(explore_router)
 	app.include_router(nl_router)
 
