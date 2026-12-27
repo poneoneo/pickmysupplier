@@ -11,11 +11,13 @@ from loguru import logger
 from starlette.middleware.sessions import SessionMiddleware
 
 from web.rendering import BASE_DIR
+from web.routes import search as search_routes
 from web.routes.credits import router as credits_router
 from web.routes.explore import router as explore_router
 from web.routes.nl import router as nl_router
 from web.routes.pages import router as pages_router
 from web.routes.pages import warm_demo_charts
+from web.routes.search import router as search_router
 
 
 async def _warm_in_background() -> None:
@@ -28,10 +30,15 @@ async def _warm_in_background() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-	"""Start the Home chart warm-up in the background and yield immediately."""
+	"""Start the Home chart warm-up in the background and yield immediately.
+
+	On shutdown, running searches are not waited for: a restart interrupts
+	them (their pages already stored stay in the visitor's database).
+	"""
 	app.state.warm_task = asyncio.create_task(_warm_in_background())
 	yield
 	app.state.warm_task.cancel()
+	search_routes.job_manager.shutdown(wait=False)
 
 
 def create_app(*, secret_key: str | None = None) -> FastAPI:
@@ -66,6 +73,7 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 	app.include_router(credits_router)
 	app.include_router(explore_router)
 	app.include_router(nl_router)
+	app.include_router(search_router)
 
 	return app
 

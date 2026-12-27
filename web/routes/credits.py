@@ -29,6 +29,32 @@ INVALID_MESSAGE = (
 )
 
 
+def balance_state(request: Request, key: str) -> dict[str, object]:
+	"""Ask ScrapingBee for a key's balance, through the per-client limiter.
+
+	Shared by the pill and the Search page's estimate, so both count against
+	the same limit and report the same errors.
+
+	:param request: current request (its client address is the limiter key)
+	:type request: Request
+	:param key: the visitor's ScrapingBee key
+	:type key: str
+	:return: ``state`` (``ok``, ``refused`` or ``unavailable``), with
+		``remaining`` / ``maximum`` when ``ok`` and ``reason`` when ``refused``
+	:rtype: dict[str, object]
+	"""
+	if not credits_limiter.allow(client_key(request.client.host if request.client else None)):
+		return {"state": "unavailable"}
+	try:
+		balance = fetch_credit_balance(key)
+	except ScrapingBeeKeyError as error:
+		return {"state": "refused", "reason": QUOTA_MESSAGE if error.reason == "quota" else INVALID_MESSAGE}
+	except RuntimeError:
+		logger.warning("ScrapingBee credit balance unavailable")
+		return {"state": "unavailable"}
+	return {"state": "ok", "remaining": balance.remaining, "maximum": balance.max_credits}
+
+
 def _pill(request: Request, trigger: bool = False, fetch: bool = True) -> HTMLResponse:
 	"""Render the credits pill for the visitor's current key state.
 
@@ -47,19 +73,7 @@ def _pill(request: Request, trigger: bool = False, fetch: bool = True) -> HTMLRe
 	if key is not None and not fetch:
 		context["state"] = "checking"
 	elif key is not None:
-		if not credits_limiter.allow(client_key(request.client.host if request.client else None)):
-			context["state"] = "unavailable"
-			return render(request, "_credits_pill.html", **context)
-		try:
-			balance = fetch_credit_balance(key)
-		except ScrapingBeeKeyError as error:
-			context["state"] = "refused"
-			context["reason"] = QUOTA_MESSAGE if error.reason == "quota" else INVALID_MESSAGE
-		except RuntimeError:
-			logger.warning("ScrapingBee credit balance unavailable")
-			context["state"] = "unavailable"
-		else:
-			context.update(state="ok", remaining=balance.remaining, maximum=balance.max_credits)
+		context.update(balance_state(request, key))
 	response = render(request, "_credits_pill.html", **context)
 	if trigger:
 		response.headers["HX-Trigger"] = "credits-changed"

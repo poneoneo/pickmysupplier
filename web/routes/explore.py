@@ -87,7 +87,7 @@ def format_rating(score: object, count: object) -> str:
 	return f"{float(score):.1f} ({reviews})"
 
 
-def _offer_view(row: pd.Series, show_verified: bool) -> dict:
+def offer_view(row: pd.Series, show_verified: bool) -> dict:
 	"""Turn one offer into display-ready values.
 
 	:param row: one offer
@@ -278,7 +278,7 @@ def explore(
 	offers = _sorted(result.offers, sort, direction)
 	show_verified = "verification_mode" not in unavailable
 	picks = [
-		{"key": p.key, "label": p.label, "rule": p.rule, **_offer_view(p.row, show_verified)}
+		{"key": p.key, "label": p.label, "rule": p.rule, **offer_view(p.row, show_verified)}
 		for p in best_picks(result.offers)
 	]
 	base = {
@@ -308,7 +308,7 @@ def explore(
 		"cov": {k: round(v * 100) for k, v in coverage(df).items()},
 		"no_ratings": no_ratings,
 		"picks": picks,
-		"rows": [_offer_view(r, show_verified) for _, r in offers.iterrows()],
+		"rows": [offer_view(r, show_verified) for _, r in offers.iterrows()],
 		"result": result,
 		"show_verified": show_verified,
 		"headers": headers,

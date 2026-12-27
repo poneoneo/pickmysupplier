@@ -137,7 +137,7 @@ def test_unreachable_message(client, monkeypatch):
 
 def test_key_never_echoed_in_any_page(client, fake_balance_590):
 	client.post("/key", data={"api_key": "SECRETKEY987", "csrf_token": client.csrf})
-	for path in ("/", "/help", "/explore?dataset=example", "/credits", "/key"):
+	for path in ("/", "/help", "/explore?dataset=example", "/credits", "/key", "/search"):
 		assert "SECRETKEY987" not in client.get(path).text
 
 

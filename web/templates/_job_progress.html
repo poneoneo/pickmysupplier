@@ -1,0 +1,50 @@
+{% if initial %}<section class="job" id="job">
+<h2 class="job-title">“{{ job.keywords }}” · {{ mode_label }} mode</h2>
+{% endif %}
+{% if interrupted %}
+<div id="job-status" class="job-status">
+	<p class="callout" role="alert">{{ message }} <a href="/explore">Open Explore</a></p>
+</div>
+{% else %}
+<div id="job-status" class="job-status{% if job.state == 'running' %} job-running{% endif %}"{% if job.state == 'running' %} hx-get="{{ next_url }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+	{% if new_rows %}<p class="new-offers num" role="status">+{{ new_rows }} new offer{{ "" if new_rows == 1 else "s" }}</p>{% endif %}
+	{% if job.state == "running" %}
+	<progress max="{{ job.pages }}" value="{{ job.pages_done }}">{{ job.pages_done }} / {{ job.pages }}</progress>
+	<p class="num">Page {{ current_page }} of {{ job.pages }}{% if eta %} · ≈ {{ eta }} left{% endif %} · {{ "{:,}".format(job.products) }} offers so far</p>
+	{% elif job.state == "done" %}
+	<p class="job-done num">{{ "{:,}".format(offer_count) }} offers from {{ "{:,}".format(supplier_count) }} supplier{{ "" if supplier_count == 1 else "s" }}.</p>
+	<p><a class="button primary" href="{{ explore_url }}">Compare them</a> <span class="note">Sorting, filters and charts are in Explore.</span></p>
+	{% elif job.state in ("blocked", "no_products") %}
+	<p class="callout" role="alert"><strong>{{ failed_label }}</strong> mode didn't work: {{ reason }} The search stopped at page {{ stopped_page }} to save your credits (about {{ spent }} credits spent).</p>
+	{% if explore_url %}<p>The offers already collected are kept below. <a href="{{ explore_url }}">Compare them in Explore</a></p>{% endif %}
+	{% if other_failed %}
+	<p class="callout"><strong>{{ other.label }}</strong> mode already failed in this session too — the marketplace is probably blocking automated access right now. Try again later, or <a href="{{ example_url }}">see the example</a>.</p>
+	{% else %}
+	<p>Try <strong>{{ other.label }}</strong> mode instead: <span class="num">{{ other.credits_per_page }}</span> credits/page, about <span class="num">{{ other.products_per_page }}</span> products — {{ other.gains }} ({{ other.lacks }}).</p>
+	<form method="post" action="/search/retry" hx-post="/search/retry" hx-target="#job-area" hx-swap="innerHTML">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+		<input type="hidden" name="job_id" value="{{ job.id }}">
+		<button class="button primary" type="submit">Retry with {{ other.label }} mode</button>
+	</form>
+	{% endif %}
+	{% elif job.state == "key_error" %}
+	<p class="callout" role="alert">{{ key_message }}</p>
+	{% if job.error_reason == "quota" %}<p><a href="{{ example_url }}">See the example</a> in the meantime.</p>{% endif %}
+	{% if explore_url %}<p>The offers already collected are kept below. <a href="{{ explore_url }}">Compare them in Explore</a></p>{% endif %}
+	{% else %}
+	<p class="callout" role="alert">The search failed. Try again in a moment.</p>
+	{% if explore_url %}<p>The offers already collected are kept below. <a href="{{ explore_url }}">Compare them in Explore</a></p>{% endif %}
+	{% endif %}
+</div>
+{% endif %}
+{% if initial %}
+<div class="table-wrap job-table">
+	<table>
+		<thead><tr>{% for label in columns %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+		<tbody id="offer-rows">{% include "_job_rows.html" %}</tbody>
+	</table>
+</div>
+</section>
+{% elif rows %}
+<template><tbody hx-swap-oob="beforeend:#offer-rows">{% include "_job_rows.html" %}</tbody></template>
+{% endif %}
