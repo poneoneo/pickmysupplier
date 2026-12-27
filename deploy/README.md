@@ -7,9 +7,12 @@ contrairement à l'offre gratuite de Streamlit Community Cloud.
 ```
 Internet ──443──▶ Caddy (HTTPS, certificat Let's Encrypt auto)
                     │
-                    └──▶ app (Streamlit, port 8501 interne uniquement)
-                           ├─ volume sessions/  (données par visiteur, purgées après 48 h)
-                           └─ volume logs/
+                    ├──▶ web      (nouveau site FastAPI, port 8000 interne) : tout sauf /classic
+                    └──▶ classic  (Streamlit, port 8501 interne)             : /classic*
+
+web et classic : même image Docker, mêmes volumes
+   ├─ volume sessions/  (données par visiteur, purgées après 48 h)
+   └─ volume logs/
 ```
 
 ## Mises à jour : automatiques
@@ -32,12 +35,27 @@ peut aussi être relancé à la main (« Run workflow » sur *Deploy*).
 
 | Fichier | Rôle |
 |---|---|
-| `Dockerfile` | Image de l'app (Python épinglé, utilisateur non-root, healthcheck) |
-| `deploy/docker-compose.yml` | App + Caddy, redémarrage automatique |
-| `deploy/caddy/Caddyfile` | HTTPS + reverse proxy (websockets inclus) |
+| `Dockerfile` | Image unique des deux services (Python épinglé, utilisateur non-root ; commande par défaut = Uvicorn) |
+| `deploy/docker-compose.yml` | `web` + `classic` + Caddy, healthchecks, redémarrage automatique |
+| `deploy/caddy/Caddyfile` | HTTPS + reverse proxy (`/classic*` vers Streamlit, le reste vers `web`) |
 | `deploy/.env.example` | Modèle du `deploy/.env` du serveur (jamais committé) |
 | `deploy/setup-server.sh` | Préparation initiale du VPS (une seule fois) |
 | `deploy/deploy.sh` | Mise à jour, lancée par la GitHub Action |
+
+## Variables du serveur : `WEB_SECRET_KEY` à créer avant le merge
+
+Le nouveau site signe ses cookies de session avec `WEB_SECRET_KEY`. **Ajoute
+`WEB_SECRET_KEY` et `WEB_HTTPS_ONLY=1` dans `/opt/pickmysupplier/deploy/.env`
+AVANT de merger** : sans clé, le site en tire une au hasard à chaque
+démarrage et déconnecte tous les visiteurs à chaque déploiement.
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Le service Streamlit ancien s'appelle désormais `classic` (il s'appelait
+`app`) ; `docker compose up --remove-orphans` (déjà dans `deploy.sh`)
+supprime l'ancien conteneur `app` au premier déploiement.
 
 ## Sécurité
 

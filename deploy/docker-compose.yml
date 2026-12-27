@@ -3,7 +3,8 @@
 # Variables lues dans deploy/.env (non committé, voir deploy/.env.example).
 
 services:
-  app:
+  # Un seul build, une seule image : `web` la construit, `classic` la réutilise.
+  web:
     build:
       context: ..
     image: pickmysupplier:latest
@@ -14,13 +15,50 @@ services:
       - logs:/app/logs
     # Pas de port publié : seul Caddy est joignable depuis Internet.
     expose:
+      - "8000"
+    # La commande par défaut de l'image est Uvicorn (voir Dockerfile).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # Ancienne interface Streamlit, servie sous /classic.
+  classic:
+    image: pickmysupplier:latest
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - web
+    volumes:
+      - sessions:/app/sessions
+      - logs:/app/logs
+    expose:
       - "8501"
+    command:
+      - python
+      - -m
+      - streamlit
+      - run
+      - app.py
+      - --server.port=8501
+      - --server.address=0.0.0.0
+      - --server.headless=true
+      - --server.baseUrlPath=classic
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/classic/_stcore/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 
   caddy:
     image: caddy:2.10.2-alpine
     restart: unless-stopped
     depends_on:
-      - app
+      - web
+      - classic
     ports:
       - "80:80"
       - "443:443"

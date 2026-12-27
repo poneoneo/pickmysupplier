@@ -967,9 +967,9 @@ def _cleanup_stale_sessions_once() -> None:
 _cleanup_stale_sessions_once()
 
 PAGE_ACCUEIL = st.Page(page_accueil, title="Home", icon="🏠", default=True)
-PAGE_EXPLORER = st.Page(page_explorer, title="Explore", icon="🔍")
-PAGE_SCRAPER = st.Page(page_scraper, title="Scraper", icon="🕷️")
-PAGE_AIDE = st.Page(page_aide, title="Help", icon="❓")
+PAGE_EXPLORER = st.Page(page_explorer, title="Explore", icon="🔍", url_path="explore")
+PAGE_SCRAPER = st.Page(page_scraper, title="Scraper", icon="🕷️", url_path="scraper")
+PAGE_AIDE = st.Page(page_aide, title="Help", icon="❓", url_path="help")
 
 st.sidebar.markdown("## 🤏🛒 PickMySupplier")
 

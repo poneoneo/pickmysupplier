@@ -1,0 +1,52 @@
+"""Vérifie la configuration de déploiement (lecture texte des fichiers)."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _read(relative: str) -> str:
+	"""Lit un fichier du dépôt.
+
+	:param relative: chemin relatif à la racine du projet
+	:type relative: str
+	:return: contenu du fichier
+	:rtype: str
+	"""
+	return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def test_caddy_routes_classic_then_web() -> None:
+	c = _read("deploy/caddy/Caddyfile")
+	assert c.index("handle /classic*") < c.index("reverse_proxy web:8000")
+	assert "reverse_proxy classic:8501" in c
+	assert "Strict-Transport-Security" in c
+
+
+def test_compose_has_web_and_classic_with_healthchecks() -> None:
+	y = _read("deploy/docker-compose.yml")
+	assert "baseUrlPath=classic" in y
+	assert "/classic/_stcore/health" in y
+	assert "localhost:8000/health" in y
+	assert y.count("sessions:/app/sessions") == 2
+	assert y.count("logs:/app/logs") == 2
+
+
+def test_dockerfile_defaults_to_uvicorn_without_global_healthcheck() -> None:
+	d = _read("Dockerfile")
+	assert "EXPOSE 8501 8000" in d
+	assert "HEALTHCHECK" not in d
+	assert "web.main:app" in d and "--forwarded-allow-ips=*" in d
+
+
+def test_env_example_never_lists_scrapingbee_key() -> None:
+	e = _read("deploy/.env.example")
+	assert "SCRAPINGBEE_API_KEY=" not in e
+	assert "WEB_SECRET_KEY=" in e
+	assert "WEB_HTTPS_ONLY=1" in e
+
+
+def test_streamlit_pages_have_stable_url_paths() -> None:
+	a = _read("app.py")
+	for path in ("explore", "scraper", "help"):
+		assert f'url_path="{path}"' in a
