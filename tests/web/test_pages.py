@@ -49,3 +49,16 @@ def test_home_survives_demo_failure(app, monkeypatch):
 	assert "See an example (free)" in r.text
 	assert 'class="chart-data"' not in r.text
 	assert "Charts you get" not in r.text
+
+
+def test_lifespan_does_not_wait_for_slow_warmup(app, monkeypatch):
+	import time
+
+	from fastapi.testclient import TestClient
+
+	from web import main
+
+	monkeypatch.setattr(main, "warm_demo_charts", lambda: time.sleep(1.5))
+	start = time.monotonic()
+	with TestClient(app):
+		assert time.monotonic() - start < 1.0

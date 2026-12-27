@@ -18,3 +18,19 @@ def test_chart_context_shape():
 	ctx = chart_context({"series": []}, height=300, map_name="world")
 	assert ctx["height"] == 300 and ctx["map_name"] == "world"
 	assert ctx["option"]["color"] == LIGHT_SERIES_COLORS
+
+
+def test_compact_chart_context_strips_chrome_without_mutating():
+	opt = {
+		"title": {"text": "t", "subtext": "s"},
+		"toolbox": {"feature": {}},
+		"dataZoom": [{"type": "inside"}],
+		"grid": {"containLabel": True},
+		"series": [],
+	}
+	ctx = chart_context(opt, compact=True)
+	for key in ("title", "toolbox", "dataZoom"):
+		assert key not in ctx["option"]
+		assert key in opt
+	assert opt["grid"] == {"containLabel": True}
+	assert "title" in chart_context(opt)["option"]

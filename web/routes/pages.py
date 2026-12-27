@@ -76,16 +76,17 @@ def demo_charts() -> list[dict]:
 	df = _load_demo_df()
 	suppliers = df.drop_duplicates("supplier_name")
 	charts = [
-		("Price spread", chart_context(build_histogram_option(df, "min_price", "Minimum price (USD)"), height=260)),
+		("Price spread", chart_context(build_histogram_option(df, "min_price", "Minimum price (USD)"), height=260, compact=True)),
 		(
 			"Suppliers by country",
-			chart_context(build_map_option(suppliers, "country_name", "Suppliers by country"), height=260, map_name="world"),
+			chart_context(build_map_option(suppliers, "country_name", "Suppliers by country"), height=260, map_name="world", compact=True),
 		),
 		(
 			"Rating vs. reviews",
 			chart_context(
 				build_scatter_option(df, "review_count", "review_score", "Review score vs. number of reviews"),
 				height=260,
+				compact=True,
 			),
 		),
 	]

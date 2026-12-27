@@ -15,14 +15,20 @@ from web.routes.pages import router as pages_router
 from web.routes.pages import warm_demo_charts
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-	"""Warm the Home charts at startup; a failure never prevents the app from starting."""
+async def _warm_in_background() -> None:
+	"""Warm the Home charts off the event loop; a failure is logged, never raised."""
 	try:
 		await asyncio.to_thread(warm_demo_charts)
 	except Exception:  # noqa: BLE001
 		logger.exception("Warming the Home charts failed; Home will retry on first request")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+	"""Start the Home chart warm-up in the background and yield immediately."""
+	app.state.warm_task = asyncio.create_task(_warm_in_background())
 	yield
+	app.state.warm_task.cancel()
 
 
 def create_app(*, secret_key: str | None = None) -> FastAPI:
