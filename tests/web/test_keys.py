@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -66,11 +67,44 @@ def test_pill_without_key(client):
 	assert "Add my key" in client.get("/credits").text
 
 
-def test_pill_shows_remaining(client, fake_balance_590):
+def test_pill_shows_used_credits_with_a_gauge(client, fake_balance_590):
+	"""Consumed credits, like the ScrapingBee dashboard: 410 used of 1,000 (590 left is never shown)."""
 	response = client.post("/key", data={"api_key": "KEY123456", "csrf_token": client.csrf})
 	assert response.headers["HX-Trigger"] == "credits-changed"
 	text = client.get("/credits").text
-	assert "590" in text and "1,000" in text
+	assert "Credits used" in text and '<span class="num">410 / 1,000</span>' in text
+	assert "590" not in text
+	assert 'role="meter"' in text
+	assert 'aria-valuenow="410"' in text and 'aria-valuemin="0"' in text and 'aria-valuemax="1000"' in text
+	assert 'aria-label="410 of 1,000 ScrapingBee credits used"' in text
+	assert 'style="width: 41%"' in text and "gauge-ok" in text
+
+
+def _balance(monkeypatch, used: int, maximum: int = 1000) -> None:
+	monkeypatch.setattr(
+		"web.routes.credits.fetch_credit_balance",
+		lambda key: CreditBalance(max_credits=maximum, used_credits=used),
+	)
+
+
+@pytest.mark.parametrize(
+	("used", "maximum", "width", "colour"),
+	[
+		(790, 1000, 79, "gauge-ok"),
+		(800, 1000, 80, "gauge-warn"),
+		(949, 1000, 95, "gauge-warn"),  # 94.9 %: rounded width, colour from the exact share
+		(950, 1000, 95, "gauge-high"),
+		(1200, 1000, 100, "gauge-high"),  # over the allowance: the fill is clamped
+		(0, 1000, 0, "gauge-ok"),
+		(5, 0, 100, "gauge-high"),  # no allowance at all
+	],
+)
+def test_pill_gauge_width_and_colour(client, monkeypatch, used, maximum, width, colour):
+	_balance(monkeypatch, used, maximum)
+	client.post("/key", data={"api_key": "KEY123456", "csrf_token": client.csrf})
+	text = client.get("/credits").text
+	assert f'style="width: {width}%"' in text and colour in text
+	assert len(re.findall(r'class="credits-gauge-fill gauge-\w+"', text)) == 1
 
 
 def test_post_key_requires_csrf(client):
@@ -226,7 +260,7 @@ def test_credits_rate_limited_per_ip(client, monkeypatch, fake_balance_590):
 
 	monkeypatch.setattr(credits, "credits_limiter", SlidingWindowLimiter(limit=2, window_seconds=3600))
 	client.post("/key", data={"api_key": "KEY123456", "csrf_token": client.csrf})
-	assert "590" in client.get("/credits").text
-	assert "590" in client.get("/credits").text
+	assert "410 / 1,000" in client.get("/credits").text
+	assert "410 / 1,000" in client.get("/credits").text
 	response = client.get("/credits")
 	assert response.status_code == 200 and "Credits unavailable" in response.text

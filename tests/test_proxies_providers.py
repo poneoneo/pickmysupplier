@@ -351,6 +351,11 @@ class TestOnPageCallback:
 	def test_every_mode_has_seconds_per_page(self):
 		assert all(m.seconds_per_page > 0 for m in SCRAPE_MODES.values())
 
+	def test_page_durations_match_the_measurements(self):
+		# Results page measured at 37 s and 17 s (2026-12-27), rounded up; the API one is unmeasured.
+		assert SCRAPE_MODES["html"].seconds_per_page == 40
+		assert SCRAPE_MODES["api"].seconds_per_page == 15
+
 
 class _FakePlaywright:
 	class request:

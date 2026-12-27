@@ -105,7 +105,7 @@ class ScrapeMode:
 	:param credits_per_page: ScrapingBee credits billed per page (measured).
 	:param products_per_page: Approximate products per page.
 	:param seconds_per_page: Approximate wall-clock seconds one page takes,
-		used for progress estimates (measured with real scrapes).
+		used for progress estimates (see each mode for its measurements).
 	:param url_builder: `(keywords, pages) -> Iterator[str]` of target URLs.
 	:param proxy_params: ScrapingBee parameters for this mode.
 	:param gains: What this mode provides that the other doesn't.
@@ -133,6 +133,8 @@ SCRAPE_MODES: dict[str, ScrapeMode] = {
 		label="Search API",
 		credits_per_page=10,
 		products_per_page=40,
+		# Not measured: since 2026-12-20 the search API answers with a captcha
+		# (after about 3.5 s on 2026-12-27), so no successful page could be timed.
 		seconds_per_page=15,
 		url_builder=urls_pusher,
 		# JSON, no JS to render. Premium because `country_code` needs it.
@@ -145,7 +147,9 @@ SCRAPE_MODES: dict[str, ScrapeMode] = {
 		label="Results page",
 		credits_per_page=75,
 		products_per_page=60,
-		seconds_per_page=90,
+		# Measured on 2026-12-27 (real scrapes, 1 page, 60 products): 37 s, then
+		# 17 s; the highest one rounded up to the next ten.
+		seconds_per_page=40,
 		url_builder=results_page_urls,
 		# Only the stealth proxy gets past this page's captcha, and it
 		# requires JS rendering.

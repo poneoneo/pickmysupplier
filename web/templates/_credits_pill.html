@@ -1,6 +1,8 @@
 <span class="credits-pill" id="credits-pill">
 {% if state == "ok" %}
-	<span class="credits-label">Credits</span> <span class="num">{{ "{:,}".format(remaining) }} / {{ "{:,}".format(maximum) }}</span>
+	<span class="credits-label">Credits used</span>
+	<span class="credits-gauge" role="meter" aria-valuenow="{{ used }}" aria-valuemin="0" aria-valuemax="{{ maximum }}" aria-label="{{ "{:,}".format(used) }} of {{ "{:,}".format(maximum) }} ScrapingBee credits used"><span class="credits-gauge-fill gauge-{{ gauge.level }}" style="width: {{ gauge.width }}%"></span></span>
+	<span class="num">{{ "{:,}".format(used) }} / {{ "{:,}".format(maximum) }}</span>
 {% elif state == "checking" %}
 	<span class="credits-label">Checking…</span>
 {% elif state == "refused" %}

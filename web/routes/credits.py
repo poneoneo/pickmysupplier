@@ -1,4 +1,4 @@
-"""The nav's remaining-credits pill and the ScrapingBee key form.
+"""The nav's credits-used pill (with its gauge) and the ScrapingBee key form.
 
 The key goes from the form into server memory (``web.keys``) and is never
 rendered, logged or put in a URL; only its masked form is shown.
@@ -43,7 +43,8 @@ def balance_state(request: Request, key: str) -> dict[str, object]:
 	:param key: the visitor's ScrapingBee key
 	:type key: str
 	:return: ``state`` (``ok``, ``refused`` or ``unavailable``), with
-		``remaining`` / ``maximum`` when ``ok`` and ``reason`` when ``refused``
+		``used`` / ``maximum`` (credits consumed this period, as the ScrapingBee
+		dashboard shows them) when ``ok`` and ``reason`` when ``refused``
 	:rtype: dict[str, object]
 	"""
 	if not credits_limiter.allow(client_key(request.client.host if request.client else None)):
@@ -55,7 +56,35 @@ def balance_state(request: Request, key: str) -> dict[str, object]:
 	except RuntimeError:
 		logger.warning("ScrapingBee credit balance unavailable")
 		return {"state": "unavailable"}
-	return {"state": "ok", "remaining": balance.remaining, "maximum": balance.max_credits}
+	return {"state": "ok", "used": balance.used_credits, "maximum": balance.max_credits}
+
+
+def credit_gauge(used: int, maximum: int) -> dict[str, object]:
+	"""Fill width and colour level of the pill's "credits used" gauge.
+
+	Computed here from ScrapingBee's integers, never from user input, so the
+	width can go into an inline style.
+
+	:param used: credits consumed this period
+	:type used: int
+	:param maximum: the period's allowance
+	:type maximum: int
+	:return: ``width`` (whole percent, clamped to 0-100) and ``level``
+		(``ok`` below 80 %, ``warn`` from 80 %, ``high`` from 95 % or without allowance)
+	:rtype: dict[str, object]
+	"""
+	used = max(int(used), 0)
+	maximum = int(maximum)
+	if maximum <= 0:
+		return {"width": 100, "level": "high"}
+	width = min(max(round(used * 100 / maximum), 0), 100)
+	if used * 100 >= 95 * maximum:
+		level = "high"
+	elif used * 100 >= 80 * maximum:
+		level = "warn"
+	else:
+		level = "ok"
+	return {"width": width, "level": level}
 
 
 def _pill(request: Request, trigger: bool = False, fetch: bool = True) -> HTMLResponse:
@@ -77,6 +106,8 @@ def _pill(request: Request, trigger: bool = False, fetch: bool = True) -> HTMLRe
 		context["state"] = "checking"
 	elif key is not None:
 		context.update(balance_state(request, key))
+		if context["state"] == "ok":
+			context["gauge"] = credit_gauge(context["used"], context["maximum"])
 	response = render(request, "_credits_pill.html", **context)
 	if trigger:
 		response.headers["HX-Trigger"] = "credits-changed"
@@ -85,7 +116,7 @@ def _pill(request: Request, trigger: bool = False, fetch: bool = True) -> HTMLRe
 
 @router.get("/credits", response_class=HTMLResponse)
 def credits(request: Request) -> HTMLResponse:
-	"""Pill with the remaining credits (or an invitation to add a key).
+	"""Pill with the credits used so far and a gauge (or an invitation to add a key).
 
 	:param request: current request
 	:type request: Request

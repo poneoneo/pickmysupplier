@@ -160,19 +160,19 @@ def test_search_page_with_key_enables_button(client_with_key_590):
 
 def test_estimate_with_balance(client_with_key_590):
 	html = client_with_key_590.get("/search/estimate?mode=html&pages=2").text
-	# 2 pages x 75 credits; 590 left before the search.
-	assert "150 credits" in html and "440 left" in html
-	assert "≈ 120 products" in html and "≈ 3 min" in html
+	# 2 pages x 75 credits; 410 used of 1,000 before the search.
+	assert "≈ 120 products · ≈ 2 min · 150 credits · 560 / 1,000 used after this search" in html
+	assert "left" not in html and "This may use more credits" not in html
 
 
-def test_estimate_without_key_omits_left(client):
+def test_estimate_without_key_omits_used_after(client):
 	html = client.get("/search/estimate?mode=api&pages=3").text
-	assert "30 credits" in html and "left" not in html
+	assert "30 credits" in html and "used after" not in html and "left" not in html
 
 
 def test_estimate_warns_when_cost_exceeds_balance(client_with_key_590):
 	html = client_with_key_590.get("/search/estimate?mode=html&pages=10").text
-	assert "750 credits" in html
+	assert "750 credits · 1,160 / 1,000 used after this search" in html
 	assert "This may use more credits than you have left — the search stops by itself when they run out." in html
 
 
@@ -186,19 +186,19 @@ def test_estimate_uses_the_credit_limiter(client_with_key_590, monkeypatch):
 	from web.routes import credits
 
 	monkeypatch.setattr(credits, "credits_limiter", SlidingWindowLimiter(limit=1, window_seconds=3600))
-	assert "440 left" in client_with_key_590.get("/search/estimate?mode=html&pages=2").text
+	assert "560 / 1,000 used after" in client_with_key_590.get("/search/estimate?mode=html&pages=2").text
 	html = client_with_key_590.get("/search/estimate?mode=html&pages=2").text
-	assert "150 credits" in html and "left" not in html
+	assert "150 credits" in html and "used after" not in html
 
 
-def test_estimate_with_refused_key_omits_left(client, monkeypatch):
+def test_estimate_with_refused_key_omits_used_after(client, monkeypatch):
 	def refused(key):
 		raise ScrapingBeeKeyError("x", reason="invalid")
 
 	monkeypatch.setattr("web.routes.credits.fetch_credit_balance", refused)
 	_add_key(client)
 	response = client.get("/search/estimate?mode=html&pages=1")
-	assert response.status_code == 200 and "75 credits" in response.text and "left" not in response.text
+	assert response.status_code == 200 and "75 credits" in response.text and "used after" not in response.text
 
 
 # --- Starting a search ------------------------------------------------------------

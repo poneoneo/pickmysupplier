@@ -140,6 +140,11 @@ h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
 .credits-pill { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
 .credits-pill .num { font-family: var(--font-mono); }
 .credits-bad { color: #b45309; font-weight: 500; }
+.credits-gauge { display: inline-block; width: 3.5rem; height: 0.4rem; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.credits-gauge-fill { display: block; height: 100%; border-radius: 999px; }
+.gauge-ok { background: #0f766e; }
+.gauge-warn { background: #d97706; }
+.gauge-high { background: #b91c1c; }
 .credits-reason { flex-basis: 100%; max-width: 22rem; font-family: Inter, sans-serif; font-size: 0.75rem; color: #b45309; }
 .credits-link { background: none; border: 1px solid #e2e8f0; border-radius: 999px; padding: 0.15rem 0.7rem; color: #0f766e; font: inherit; cursor: pointer; }
 .credits-link:hover { border-color: #0f766e; }

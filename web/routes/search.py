@@ -208,15 +208,19 @@ def _modes(sid: str) -> list[dict]:
 	]
 
 
-def _estimate(mode_key: str, pages: int, remaining: int | None) -> dict:
-	"""Expected products, duration and cost of a search, and the balance it leaves.
+def _estimate(mode_key: str, pages: int, used: int | None = None, maximum: int | None = None) -> dict:
+	"""Expected products, duration and cost of a search, and the credits used after it.
+
+	Credits are shown consumed, like the ScrapingBee dashboard (``used / max``).
 
 	:param mode_key: ``SCRAPE_MODES`` key
 	:type mode_key: str
 	:param pages: number of pages
 	:type pages: int
-	:param remaining: credits left before the search, None if unknown
-	:type remaining: int | None
+	:param used: credits consumed before the search, None if unknown
+	:type used: int | None
+	:param maximum: the key's allowance, None if unknown
+	:type maximum: int | None
 	:return: template values for ``_search_estimate.html``
 	:rtype: dict
 	"""
@@ -226,8 +230,9 @@ def _estimate(mode_key: str, pages: int, remaining: int | None) -> dict:
 		"products": pages * mode.products_per_page,
 		"duration": format_eta(pages * mode.seconds_per_page),
 		"cost": cost,
-		"remaining": remaining,
-		"over": remaining is not None and cost > remaining,
+		"used_after": None if used is None or maximum is None else used + cost,
+		"maximum": maximum,
+		"over": used is not None and maximum is not None and used + cost > maximum,
 	}
 
 
@@ -249,7 +254,7 @@ def _page_context(sid: str, form: dict | None = None) -> dict:
 		"form": form,
 		"checked_mode": mode_key,
 		"has_key": key_store.get(sid) is not None,
-		"estimate": _estimate(mode_key, pages or 1, None),
+		"estimate": _estimate(mode_key, pages or 1),
 		"estimate_error": None,
 		"columns": [label for _, label in COLUMNS],
 		"errors": {},
@@ -279,7 +284,7 @@ def search_page(request: Request, sid: str = Depends(session_id)) -> HTMLRespons
 
 @router.get("/search/estimate", response_class=HTMLResponse)
 def estimate(request: Request, mode: str = DEFAULT_SCRAPE_MODE, pages: str = "1", sid: str = Depends(session_id)) -> HTMLResponse:
-	"""Products, duration and credits of a search, and the credits it would leave.
+	"""Products, duration and credits of a search, and the credits used once it has run.
 
 	The balance comes from ScrapingBee through the credits route's limiter; it
 	is left out without a key or when it cannot be read.
@@ -299,13 +304,13 @@ def estimate(request: Request, mode: str = DEFAULT_SCRAPE_MODE, pages: str = "1"
 	count, error = parse_pages(pages)
 	if error is not None:
 		return render(request, "_search_estimate.html", estimate=None, estimate_error=error)
-	remaining = None
+	used = maximum = None
 	key = key_store.get(sid)
 	if key is not None:
 		state = balance_state(request, key)
 		if state["state"] == "ok":
-			remaining = state["remaining"]
-	return render(request, "_search_estimate.html", estimate=_estimate(mode_key, count, remaining), estimate_error=None)
+			used, maximum = state["used"], state["maximum"]
+	return render(request, "_search_estimate.html", estimate=_estimate(mode_key, count, used, maximum), estimate_error=None)
 
 
 def _start_response(
