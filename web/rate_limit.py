@@ -1,5 +1,6 @@
 """In-memory sliding-window rate limiter."""
 
+import ipaddress
 import threading
 import time
 from collections import deque
@@ -26,23 +27,44 @@ class SlidingWindowLimiter:
 		self._hits: dict[str, deque[float]] = {}
 		self._lock = threading.Lock()
 
-	def _prune(self, key: str, now: float) -> deque[float]:
-		"""Drop the hits of ``key`` that left the window (caller holds the lock).
+	MAX_KEYS = 10_000
+
+	def _live_hits(self, key: str, now: float) -> deque[float] | None:
+		"""Hits of ``key`` still inside the window, without creating the key (caller holds the lock).
+
+		A key whose hits have all expired is deleted.
 
 		:param key: who is calling
 		:type key: str
 		:param now: current time
 		:type now: float
-		:return: the remaining hits
-		:rtype: deque[float]
+		:return: the remaining hits, or ``None`` if there are none
+		:rtype: deque[float] | None
 		"""
-		hits = self._hits.setdefault(key, deque())
+		hits = self._hits.get(key)
+		if hits is None:
+			return None
 		while hits and now - hits[0] >= self.window_seconds:
 			hits.popleft()
+		if not hits:
+			del self._hits[key]
+			return None
 		return hits
 
+	def _evict_idle(self, now: float) -> None:
+		"""Forget keys with no hit left in the window once there are too many (caller holds the lock).
+
+		:param now: current time
+		:type now: float
+		:return: None
+		:rtype: None
+		"""
+		if len(self._hits) > self.MAX_KEYS:
+			for k in [k for k, h in self._hits.items() if not h or now - h[-1] >= self.window_seconds]:
+				del self._hits[k]
+
 	def has_room(self, key: str) -> bool:
-		"""Whether ``key`` could make a call now, without recording one.
+		"""Whether ``key`` could make a call now, without recording one or creating the key.
 
 		:param key: who is calling
 		:type key: str
@@ -50,7 +72,8 @@ class SlidingWindowLimiter:
 		:rtype: bool
 		"""
 		with self._lock:
-			return len(self._prune(key, self._clock())) < self.limit
+			hits = self._live_hits(key, self._clock())
+			return hits is None or len(hits) < self.limit
 
 	def record(self, key: str) -> None:
 		"""Record a call for ``key`` unconditionally.
@@ -62,7 +85,11 @@ class SlidingWindowLimiter:
 		"""
 		with self._lock:
 			now = self._clock()
-			self._prune(key, now).append(now)
+			hits = self._live_hits(key, now)
+			if hits is None:
+				hits = self._hits[key] = deque()
+			hits.append(now)
+			self._evict_idle(now)
 
 	def allow(self, key: str) -> bool:
 		"""Record a call for ``key`` if it is within the limit.
@@ -72,19 +99,37 @@ class SlidingWindowLimiter:
 		:return: whether the call is allowed
 		:rtype: bool
 		"""
-		now = self._clock()
 		with self._lock:
-			hits = self._hits.setdefault(key, deque())
-			while hits and now - hits[0] >= self.window_seconds:
-				hits.popleft()
-			if len(hits) >= self.limit:
+			now = self._clock()
+			hits = self._live_hits(key, now)
+			if hits is not None and len(hits) >= self.limit:
 				return False
+			if hits is None:
+				hits = self._hits[key] = deque()
 			hits.append(now)
-			# Forget idle keys so the dict cannot grow without bound.
-			if len(self._hits) > 10_000:
-				for k in [k for k, h in self._hits.items() if not h or now - h[-1] >= self.window_seconds]:
-					del self._hits[k]
+			self._evict_idle(now)
 			return True
+
+
+def client_key(host: str | None) -> str:
+	"""Rate-limit key of a client address: IPv4-mapped IPv6 becomes the IPv4, other IPv6 its /64.
+
+	One client owns a whole /64, so rotating inside it must not grant a fresh quota.
+
+	:param host: ``request.client.host``
+	:type host: str | None
+	:return: normalised key, ``"unknown"`` if absent or not an IP
+	:rtype: str
+	"""
+	try:
+		address = ipaddress.ip_address((host or "").split("%")[0])
+	except ValueError:
+		return "unknown"
+	if isinstance(address, ipaddress.IPv6Address):
+		if address.ipv4_mapped is not None:
+			return str(address.ipv4_mapped)
+		return str(ipaddress.ip_network(f"{address}/64", strict=False))
+	return str(address)
 
 
 _ACQUIRE_LOCK = threading.Lock()

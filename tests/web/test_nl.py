@@ -218,3 +218,18 @@ def test_example_questions_use_english_country(client):
 	html = client.get("/explore?dataset=example").text
 	assert 'data-question="List suppliers in ' in html
 	assert " in inde " not in html and " in chine " not in html and " in allemagne " not in html
+
+
+def test_ipv6_rotation_inside_a_64_shares_the_quota(app, fake_spec, monkeypatch):
+	from fastapi.testclient import TestClient
+
+	monkeypatch.setattr(nl, "ip_limiter", rate_limit.SlidingWindowLimiter(1, 3600))
+	statuses = []
+	for host in ("2001:db8:1:2::1", "2001:db8:1:2:ffff::9"):
+		c = TestClient(app, client=(host, 50000))
+		html = c.get("/help").text
+		token = re.search(r'<meta name="csrf-token" content="([0-9a-f]+)"', html).group(1)
+		statuses.append(
+			c.post("/explore/ask", data={"dataset": "example", "question": "x", "chart": "auto", "csrf_token": token}).status_code
+		)
+	assert statuses == [200, 429]

@@ -17,7 +17,7 @@ from sourcing_intel_cli.data_coverage import FIELD_LABELS, unavailable_columns, 
 from sourcing_intel_cli.nl_search import apply_query_spec, build_query_spec
 from sourcing_intel_cli.rankings import ranking_chart, with_ranking_metric
 from web.charts import chart_context
-from web.rate_limit import SlidingWindowLimiter, acquire_all
+from web.rate_limit import SlidingWindowLimiter, acquire_all, client_key
 from web.rendering import render
 from web.routes.explore import _load
 from web.sessions import require_csrf, session_id
@@ -30,9 +30,9 @@ ip_limiter = SlidingWindowLimiter(limit=60, window_seconds=3600)
 global_limiter = SlidingWindowLimiter(limit=500, window_seconds=86400)
 _GLOBAL_KEY = "all"
 _LIMIT_MESSAGES = (
-	"You've asked a lot of questions in the last hour — try again later.",
 	"Too many questions from your network in the last hour — try again later.",
 	"The question service is busy today — try again tomorrow.",
+	"You've asked a lot of questions in the last hour — try again later.",
 )
 
 CHART_CHOICES = ("auto", "none", "histogram", "bar", "box", "scatter", "map")
@@ -138,8 +138,9 @@ def ask(
 		return reply(message="Type a question first.", message_kind="info")
 	if len(query) > MAX_QUESTION_LENGTH:
 		return reply(message=f"Questions are limited to {MAX_QUESTION_LENGTH} characters.", message_kind="info")
-	client_ip = request.client.host if request.client else "unknown"
-	denied = acquire_all([(nl_limiter, sid), (ip_limiter, client_ip), (global_limiter, _GLOBAL_KEY)])
+	client_ip = client_key(request.client.host if request.client else None)
+	# Cheapest-to-flood last: a flood of fresh sessions from one IP is refused before the session dict.
+	denied = acquire_all([(ip_limiter, client_ip), (global_limiter, _GLOBAL_KEY), (nl_limiter, sid)])
 	if denied is not None:
 		return reply(429, message=_plain(_LIMIT_MESSAGES[denied]), message_kind="warning")
 
