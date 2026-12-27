@@ -1,0 +1,14 @@
+<section class="fixed-charts" aria-labelledby="charts-title">
+	<h2 id="charts-title">Charts</h2>
+	<div class="chart-grid">
+		{% for s in fixed_charts %}
+		{% if s.chart %}
+		<div class="card">
+			{% with chart = s.chart %}{% include "_chart.html" %}{% endwith %}
+		</div>
+		{% else %}
+		<p class="empty">{{ s.note }}</p>
+		{% endif %}
+		{% endfor %}
+	</div>
+</section>

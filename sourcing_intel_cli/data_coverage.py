@@ -66,6 +66,7 @@ _FIELD_KEYWORDS = {
 	"review_score": ("review score", "review_score"),
 	"shipping_time_score": ("shipping", "delivery"),
 	"supplier_service_score": ("service score", "service rating", "supplier_service"),
+	"minimum_to_order": ("moq", "minimum order", "minimum_to_order"),
 }
 
 # (question template, columns it needs, chart "Auto" picks for it). The
@@ -80,7 +81,7 @@ EXAMPLE_QUESTIONS: tuple[tuple[str, frozenset[str], str], ...] = (
 	("Compare the average shipping_time_score by supplier country.", frozenset({"shipping_time_score"}), "Bar"),
 	("Is there a correlation between review_count and review_score?", frozenset({"review_score"}), "Scatter"),
 	("Which 10 products have sold the most units?", frozenset(), "Bar"),
-	("What is the distribution of MOQ (minimum order quantity)?", frozenset(), "Histogram"),
+	("What is the distribution of MOQ (minimum order quantity)?", frozenset({"minimum_to_order"}), "Histogram"),
 	("Which countries are represented among the suppliers?", frozenset(), "World map"),
 	(
 		"List suppliers in {country} with at least 5 years as a Gold Supplier, sorted by minimum price.",

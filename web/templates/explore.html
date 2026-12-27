@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_explore_macros.html" import field_error %}
 {% block title %}Explore · PickMySupplier{% endblock %}
+{% block scripts %}<script src="/static/js/charts.js" defer></script><script src="/static/js/explore.js" defer></script>{% endblock %}
 {% block content %}
 <div id="explore">
 <h1>Explore</h1>
@@ -29,5 +30,10 @@
 <div id="results" aria-live="polite">
 {% include "_explore_results.html" %}
 </div>
+
+{% if not empty_dataset %}
+{% include "_explore_ask.html" %}
+{% include "_explore_charts.html" %}
+{% endif %}
 </div>
 {% endblock %}

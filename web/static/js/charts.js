@@ -1,6 +1,9 @@
 // Renders every <script class="chart-data"> payload into the .chart div before it.
+// Safe to run repeatedly: initialised charts are tracked, charts whose DOM was
+// swapped out by htmx are disposed, and one shared handler resizes the rest.
 (function () {
 	var worldPromise = null;
+	var live = [];
 
 	function loadWorld() {
 		if (!worldPromise) {
@@ -9,14 +12,24 @@
 		return worldPromise;
 	}
 
-	function draw(div, payload) {
-		var chart = echarts.init(div);
-		chart.setOption(payload.option);
-		window.addEventListener('resize', function () { chart.resize(); });
+	function sweep() {
+		live = live.filter(function (entry) {
+			if (document.body.contains(entry.div)) { return true; }
+			entry.chart.dispose();
+			return false;
+		});
 	}
 
-	function init() {
-		document.querySelectorAll('script.chart-data').forEach(function (script) {
+	function draw(div, payload) {
+		if (!document.body.contains(div)) { return; }
+		var chart = echarts.init(div);
+		chart.setOption(payload.option);
+		live.push({ div: div, chart: chart });
+	}
+
+	function init(root) {
+		sweep();
+		(root || document).querySelectorAll('script.chart-data').forEach(function (script) {
 			var div = script.previousElementSibling;
 			if (!div || !div.classList.contains('chart') || div.dataset.ready) { return; }
 			div.dataset.ready = '1';
@@ -32,9 +45,16 @@
 		});
 	}
 
+	window.addEventListener('resize', function () {
+		live.forEach(function (entry) { entry.chart.resize(); });
+	});
+	// htmx:load fires for the page and for every swapped-in fragment.
+	document.addEventListener('htmx:load', function (event) { init(event.target); });
+	document.addEventListener('htmx:afterSwap', sweep);
+
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', init);
+		document.addEventListener('DOMContentLoaded', function () { init(document); });
 	} else {
-		init();
+		init(document);
 	}
 })();

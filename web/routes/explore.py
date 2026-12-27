@@ -15,10 +15,18 @@ from sourcing_intel_cli.best_picks import (
 	parse_min_rating,
 	parse_quantity,
 )
-from sourcing_intel_cli.chart_builder import country_display_name
-from sourcing_intel_cli.data_coverage import mark_missing_values, unavailable_columns
+from sourcing_intel_cli.chart_builder import (
+	build_bar_option,
+	build_box_option,
+	build_histogram_option,
+	build_map_option,
+	build_scatter_option,
+	country_display_name,
+)
+from sourcing_intel_cli.data_coverage import example_questions, mark_missing_values, unavailable_columns
 from sourcing_intel_cli.explore_data import load_products_with_suppliers
 from sourcing_intel_cli.ingest import DEMO_DB, ensure_demo_db
+from web.charts import chart_context
 from web.datasets_web import EXAMPLE_KEY, list_datasets, resolve_dataset
 from web.rendering import render
 from web.sessions import session_id
@@ -127,6 +135,83 @@ def _sorted(offers: pd.DataFrame, sort: str, direction: str) -> pd.DataFrame:
 	return offers.sort_values(column, ascending=direction != "desc", kind="stable", na_position="last")
 
 
+# Example-question chart label -> value of the "Chart" selector.
+_CHART_VALUES = {"Bar": "bar", "Histogram": "histogram", "Box plot": "box", "Scatter": "scatter", "World map": "map", "Table": "none"}
+
+
+def fixed_charts(df: pd.DataFrame, unavailable: list[str]) -> list[dict]:
+	"""The always-on charts of a dataset; a chart whose data is missing is replaced or explained.
+
+	:param df: dataset, missing values marked
+	:type df: pd.DataFrame
+	:param unavailable: output of ``unavailable_columns(df)``
+	:type unavailable: list[str]
+	:return: one dict per slot: ``chart`` (context of ``_chart.html``) or ``note``
+	:rtype: list[dict]
+	"""
+	if df.empty:
+		return []
+	# Charts label countries in English; the map looks stored names up itself.
+	shown = df.assign(country_name=df["country_name"].map(country_display_name))
+
+	def slot(option: dict, **kwargs: object) -> dict:
+		return {"chart": chart_context(option, height=380, **kwargs)}
+
+	slots = [slot(build_histogram_option(df, "min_price", "Distribution of minimum prices"))]
+	if "supplier_service_score" in unavailable:
+		slots.append({"note": "Top suppliers by service score: not available — this dataset has no supplier service ratings."})
+	else:
+		top = (
+			df.dropna(subset=["supplier_service_score"])
+			.groupby("supplier_name")["supplier_service_score"]
+			.mean()
+			.sort_values(ascending=False)
+			.head(10)
+			.reset_index()
+		)
+		slots.append(
+			slot(build_bar_option(top, "supplier_name", "supplier_service_score", "Top 10 suppliers by service score", horizontal=True))
+		)
+	slots.append(slot(build_box_option(shown, "country_name", "min_price", "Price distribution by supplier country")))
+	slots.append(slot(build_scatter_option(df, "review_count", "review_score", "Review score vs. number of reviews")))
+	# Trade Assurance is never provided by live scrapes (an all-0 % chart would
+	# read as "nobody offers it"), so fall back to the product rating by country.
+	if "trade_product" not in unavailable:
+		by_country = shown.groupby("country_name")["trade_product"].mean().mul(100).sort_values(ascending=False).head(10).reset_index()
+		slots.append(
+			slot(build_bar_option(by_country, "country_name", "trade_product", "Trade Assurance coverage by country (%)", horizontal=True))
+		)
+	elif "product_score" not in unavailable:
+		by_country = (
+			shown.dropna(subset=["product_score"]).groupby("country_name")["product_score"].mean().sort_values(ascending=False).head(10).reset_index()
+		)
+		slots.append(
+			slot(build_bar_option(by_country, "country_name", "product_score", "Average product rating by country", horizontal=True))
+		)
+	else:
+		slots.append({"note": "Trade Assurance coverage: not available in this dataset."})
+	# One row per supplier, so a supplier with many products is counted once.
+	suppliers = df.drop_duplicates("supplier_name")
+	slots.append(slot(build_map_option(suppliers, "country_name", "Suppliers by country"), map_name="world"))
+	return slots
+
+
+def _examples(df: pd.DataFrame, unavailable: list[str]) -> list[dict]:
+	"""Clickable example questions this dataset can answer.
+
+	:param df: dataset, missing values marked
+	:type df: pd.DataFrame
+	:param unavailable: output of ``unavailable_columns(df)``
+	:type unavailable: list[str]
+	:return: ``question``, ``chart`` (label) and ``chart_value`` (selector value)
+	:rtype: list[dict]
+	"""
+	return [
+		{"question": q, "chart": label, "chart_value": _CHART_VALUES.get(label, "auto")}
+		for q, label in example_questions(df, unavailable)
+	]
+
+
 def _query(params: dict[str, str]) -> str:
 	"""Encode non-empty parameters as a query string.
 
@@ -206,6 +291,9 @@ def explore(
 				"arrow": (" ▼" if direction == "desc" else " ▲") if active else "",
 			}
 		)
+	is_results_swap = (
+		request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target", "results") == "results"
+	)
 	context = {
 		"empty_dataset": df.empty,
 		"cov": {k: round(v * 100) for k, v in coverage(df).items()},
@@ -223,7 +311,10 @@ def explore(
 		"rating_error": rating_error,
 		"download_url": "/explore/download?" + _query({"dataset": dataset}),
 	}
-	if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target", "results") == "results":
+	if not is_results_swap:
+		context["fixed_charts"] = fixed_charts(df, unavailable)
+		context["examples"] = _examples(df, unavailable)
+	if is_results_swap:
 		return render(request, "_explore_results.html", nav_active="explore", oob=True, **context)
 	return render(request, "explore.html", nav_active="explore", datasets=list(list_datasets(sid)), oob=False, **context)
 

@@ -1,0 +1,31 @@
+{% macro data_table(t) %}
+<div class="table-wrap">
+	<table>
+		<thead><tr>{% for c in t.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+		<tbody>
+			{% for row in t.rows %}
+			<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+			{% endfor %}
+		</tbody>
+	</table>
+</div>
+{% if t.truncated %}<p class="note">Showing the first {{ t.rows | length }} of {{ t.total }} rows.</p>{% endif %}
+{% endmacro %}
+{% if warning %}<p class="callout warning" role="alert">{{ warning }}</p>{% endif %}
+{% if message %}
+<p class="callout {{ message_kind }}" role="{{ 'alert' if message_kind == 'error' else 'status' }}">{{ message }}</p>
+{% elif chart %}
+{% include "_chart.html" %}
+<details class="chart-details">
+	<summary>View chart data</summary>
+	{% if plotted %}
+	{{ data_table(plotted) }}
+	<p class="note">Underlying rows ({{ table.total }})</p>
+	{% endif %}
+	{{ data_table(table) }}
+</details>
+{% else %}
+{% if no_chart %}<p class="note">Not enough suitable columns for a "{{ resolved }}" chart with this result — showing a table instead.</p>{% endif %}
+{{ data_table(table) }}
+{% endif %}
+{% if not message %}<p class="note">This search only reads an in-memory copy of the data (read-only); a question never writes to the database.</p>{% endif %}
