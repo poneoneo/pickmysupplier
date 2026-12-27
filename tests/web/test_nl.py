@@ -1,4 +1,5 @@
 import base64
+import re
 import json
 import sqlite3
 from pathlib import Path
@@ -37,6 +38,14 @@ def _spec(**kw):
 	}
 	base.update(kw)
 	return base
+
+
+@pytest.fixture(autouse=True)
+def fresh_limiters(monkeypatch):
+	"""Each test starts with empty rate limiters (they live at module level)."""
+	monkeypatch.setattr(nl, "nl_limiter", rate_limit.SlidingWindowLimiter(30, 3600))
+	monkeypatch.setattr(nl, "ip_limiter", rate_limit.SlidingWindowLimiter(60, 3600))
+	monkeypatch.setattr(nl, "global_limiter", rate_limit.SlidingWindowLimiter(500, 86400))
 
 
 @pytest.fixture
@@ -149,3 +158,63 @@ def test_nav_and_home_links_point_to_new_explore(client):
 	home = client.get("/").text
 	assert 'href="/explore"' in home and "/explore?dataset=example" in home
 	assert "/classic/explore" not in home
+
+
+def test_chart_block_is_json_right_after_chart_div(client, fake_spec):
+	# charts.js pairs each script.chart-data with the .chart element just before it.
+	r = _ask(client)
+	assert re.search(r'<div class="chart"[^>]*></div>\s*<script type="application/json" class="chart-data">', r.text)
+
+
+def test_charts_js_scans_the_document_on_swap():
+	# htmx:load targets the fragment's top-level nodes (the .chart div, then the script):
+	# the init must not look only inside event.target.
+	js = (Path(__file__).parent.parent.parent / "web" / "static" / "js" / "charts.js").read_text(encoding="utf-8")
+	assert "init(event.target)" not in js and "function init()" in js and "htmx:afterSwap" in js
+
+
+def test_failure_after_the_query_is_generic(client, fake_spec, monkeypatch):
+	def boom(*a, **k):
+		raise ValueError("secret internal detail")
+
+	monkeypatch.setattr(nl, "chart_data_table", boom)
+	r = _ask(client, chart="histogram")
+	assert r.status_code == 200 and "The search failed" in r.text and "secret internal" not in r.text
+
+
+def test_ip_limit(client, fake_spec, monkeypatch):
+	monkeypatch.setattr(nl, "ip_limiter", rate_limit.SlidingWindowLimiter(1, 3600))
+	assert _ask(client).status_code == 200
+	r = _ask(client)
+	assert r.status_code == 429 and "your network" in r.text
+
+
+def test_new_session_does_not_reset_ip_limit(client_a, client_b, fake_spec, monkeypatch):
+	monkeypatch.setattr(nl, "ip_limiter", rate_limit.SlidingWindowLimiter(1, 3600))
+	assert _ask(client_a).status_code == 200
+	assert _ask(client_b).status_code == 429
+
+
+def test_global_cap(client_a, client_b, fake_spec, monkeypatch):
+	monkeypatch.setattr(nl, "global_limiter", rate_limit.SlidingWindowLimiter(1, 86400))
+	assert _ask(client_a).status_code == 200
+	r = _ask(client_b)
+	assert r.status_code == 429 and "The question service is busy today — try again tomorrow." in r.text
+
+
+def test_denied_call_does_not_consume_other_quotas(client, fake_spec, monkeypatch):
+	glob = rate_limit.SlidingWindowLimiter(5, 86400)
+	ip = rate_limit.SlidingWindowLimiter(5, 3600)
+	monkeypatch.setattr(nl, "nl_limiter", rate_limit.SlidingWindowLimiter(1, 3600))
+	monkeypatch.setattr(nl, "global_limiter", glob)
+	monkeypatch.setattr(nl, "ip_limiter", ip)
+	assert _ask(client).status_code == 200
+	assert _ask(client).status_code == 429
+	assert _ask(client).status_code == 429
+	assert len(glob._hits["all"]) == 1 and len(next(iter(ip._hits.values()))) == 1
+
+
+def test_example_questions_use_english_country(client):
+	html = client.get("/explore?dataset=example").text
+	assert 'data-question="List suppliers in ' in html
+	assert " in inde " not in html and " in chine " not in html and " in allemagne " not in html

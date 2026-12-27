@@ -7,7 +7,15 @@
 
 	function loadWorld() {
 		if (!worldPromise) {
-			worldPromise = fetch('/world.json').then(function (r) { return r.json(); });
+			worldPromise = fetch('/world.json')
+				.then(function (r) {
+					if (!r.ok) { throw new Error('world map unavailable'); }
+					return r.json();
+				})
+				.catch(function (error) {
+					worldPromise = null; // do not cache a failure
+					throw error;
+				});
 		}
 		return worldPromise;
 	}
@@ -27,9 +35,9 @@
 		live.push({ div: div, chart: chart });
 	}
 
-	function init(root) {
+	function init() {
 		sweep();
-		(root || document).querySelectorAll('script.chart-data').forEach(function (script) {
+		document.querySelectorAll('script.chart-data').forEach(function (script) {
 			var div = script.previousElementSibling;
 			if (!div || !div.classList.contains('chart') || div.dataset.ready) { return; }
 			div.dataset.ready = '1';
@@ -38,6 +46,9 @@
 				loadWorld().then(function (geo) {
 					echarts.registerMap(payload.map_name, geo);
 					draw(div, payload);
+				}).catch(function () {
+					div.textContent = 'The map could not be loaded. Reload the page to try again.';
+					div.classList.add('chart-failed');
 				});
 			} else {
 				draw(div, payload);
@@ -48,13 +59,16 @@
 	window.addEventListener('resize', function () {
 		live.forEach(function (entry) { entry.chart.resize(); });
 	});
-	// htmx:load fires for the page and for every swapped-in fragment.
-	document.addEventListener('htmx:load', function (event) { init(event.target); });
-	document.addEventListener('htmx:afterSwap', sweep);
+	// htmx:load fires once per top-level node of a swapped fragment (here the .chart
+	// div and the <script> are two such siblings), so looking for scripts *inside*
+	// event.target finds nothing. Scan the whole document instead; the data-ready
+	// guard makes it cheap and idempotent.
+	document.addEventListener('htmx:load', init);
+	document.addEventListener('htmx:afterSwap', init);
 
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', function () { init(document); });
+		document.addEventListener('DOMContentLoaded', init);
 	} else {
-		init(document);
+		init();
 	}
 })();

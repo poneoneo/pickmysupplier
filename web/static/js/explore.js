@@ -17,4 +17,16 @@
 			event.detail.isError = false;
 		}
 	});
+
+	// A failed request (e.g. an expired CSRF token) is dropped by htmx: say so.
+	document.addEventListener('htmx:responseError', function (event) {
+		var area = document.getElementById('nl-result');
+		if (area && event.detail.elt && event.detail.elt.closest('.ask-form')) {
+			area.textContent = 'Something went wrong — reload the page and try again.';
+		}
+	});
+	document.addEventListener('htmx:sendError', function () {
+		var area = document.getElementById('nl-result');
+		if (area) { area.textContent = 'Something went wrong — reload the page and try again.'; }
+	});
 })();

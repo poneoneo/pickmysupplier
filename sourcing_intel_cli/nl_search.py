@@ -148,8 +148,10 @@ _FILTER_OPS = {
 	"<": lambda series, value: series < value,
 	"<=": lambda series, value: series <= value,
 	"in": lambda series, value: series.isin(value if isinstance(value, list) else [value]),
+	# A literal substring, never a regex: the pattern comes from the model and
+	# is influenced by the visitor's question (catastrophic backtracking).
 	"contains": lambda series, value: series.astype(str).str.contains(
-		str(value), case=False, na=False
+		str(value), case=False, regex=False, na=False
 	),
 }
 

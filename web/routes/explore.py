@@ -155,6 +155,15 @@ def fixed_charts(df: pd.DataFrame, unavailable: list[str]) -> list[dict]:
 	shown = df.assign(country_name=df["country_name"].map(country_display_name))
 
 	def slot(option: dict, **kwargs: object) -> dict:
+		"""One chart slot.
+
+		:param option: option built by ``chart_builder``
+		:type option: dict
+		:param kwargs: extra ``chart_context`` arguments (e.g. ``map_name``)
+		:type kwargs: object
+		:return: ``{"chart": context}``
+		:rtype: dict
+		"""
 		return {"chart": chart_context(option, height=380, **kwargs)}
 
 	slots = [slot(build_histogram_option(df, "min_price", "Distribution of minimum prices"))]
@@ -208,7 +217,7 @@ def _examples(df: pd.DataFrame, unavailable: list[str]) -> list[dict]:
 	"""
 	return [
 		{"question": q, "chart": label, "chart_value": _CHART_VALUES.get(label, "auto")}
-		for q, label in example_questions(df, unavailable)
+		for q, label in example_questions(df, unavailable, country_label=country_display_name)
 	]
 
 

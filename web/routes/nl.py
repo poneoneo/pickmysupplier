@@ -4,6 +4,8 @@ Groq only returns a small JSON query spec; the core applies it with pandas.
 No generated code runs and the database is never touched by a question.
 """
 
+from collections.abc import Callable
+
 import pandas as pd
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
@@ -15,7 +17,7 @@ from sourcing_intel_cli.data_coverage import FIELD_LABELS, unavailable_columns, 
 from sourcing_intel_cli.nl_search import apply_query_spec, build_query_spec
 from sourcing_intel_cli.rankings import ranking_chart, with_ranking_metric
 from web.charts import chart_context
-from web.rate_limit import SlidingWindowLimiter
+from web.rate_limit import SlidingWindowLimiter, acquire_all
 from web.rendering import render
 from web.routes.explore import _load
 from web.sessions import require_csrf, session_id
@@ -23,6 +25,15 @@ from web.sessions import require_csrf, session_id
 router = APIRouter()
 
 nl_limiter = SlidingWindowLimiter(limit=30, window_seconds=3600)
+# A client can discard its session cookie, so also cap per IP and across all visitors.
+ip_limiter = SlidingWindowLimiter(limit=60, window_seconds=3600)
+global_limiter = SlidingWindowLimiter(limit=500, window_seconds=86400)
+_GLOBAL_KEY = "all"
+_LIMIT_MESSAGES = (
+	"You've asked a lot of questions in the last hour — try again later.",
+	"Too many questions from your network in the last hour — try again later.",
+	"The question service is busy today — try again tomorrow.",
+)
 
 CHART_CHOICES = ("auto", "none", "histogram", "bar", "box", "scatter", "map")
 MAX_QUESTION_LENGTH = 500
@@ -90,11 +101,35 @@ def ask(
 	chart: str = Form("auto"),
 	sid: str = Depends(session_id),
 ) -> HTMLResponse:
+	"""Answer a natural-language question about a dataset with an HTML fragment.
+
+	:param request: current request
+	:type request: Request
+	:param dataset: dataset key
+	:type dataset: str
+	:param question: the visitor's question
+	:type question: str
+	:param chart: chart choice, one of ``CHART_CHOICES``
+	:type chart: str
+	:param sid: session id
+	:type sid: str
+	:return: the ``_nl_result.html`` fragment (429 when a rate limit is hit)
+	:rtype: HTMLResponse
+	"""
 	df = _load(sid, dataset)
 	query = question.strip()
 	ctx: dict = {"query": query}
 
 	def reply(status_code: int = 200, **extra: object) -> HTMLResponse:
+		"""Render the result fragment.
+
+		:param status_code: HTTP status
+		:type status_code: int
+		:param extra: template variables
+		:type extra: object
+		:return: the fragment
+		:rtype: HTMLResponse
+		"""
 		response = render(request, "_nl_result.html", nav_active="explore", **ctx, **extra)
 		response.status_code = status_code
 		return response
@@ -103,16 +138,13 @@ def ask(
 		return reply(message="Type a question first.", message_kind="info")
 	if len(query) > MAX_QUESTION_LENGTH:
 		return reply(message=f"Questions are limited to {MAX_QUESTION_LENGTH} characters.", message_kind="info")
-	if not nl_limiter.allow(sid):
-		return reply(
-			429,
-			message=_plain("You've asked a lot of questions in the last hour — try again later."),
-			message_kind="warning",
-		)
+	client_ip = request.client.host if request.client else "unknown"
+	denied = acquire_all([(nl_limiter, sid), (ip_limiter, client_ip), (global_limiter, _GLOBAL_KEY)])
+	if denied is not None:
+		return reply(429, message=_plain(_LIMIT_MESSAGES[denied]), message_kind="warning")
 
 	try:
-		spec = with_ranking_metric(build_query_spec(query, df), df)
-		result = apply_query_spec(df, spec)
+		return _answer(reply, ctx, df, query, chart)
 	except Exception:  # noqa: BLE001
 		logger.exception("Natural-language search failed")
 		return reply(
@@ -120,6 +152,25 @@ def ask(
 			message_kind="error",
 		)
 
+
+def _answer(reply: Callable[..., HTMLResponse], ctx: dict, df: pd.DataFrame, query: str, chart: str) -> HTMLResponse:
+	"""Run the question and build the answer fragment.
+
+	:param reply: fragment renderer of ``ask``
+	:type reply: Callable[..., HTMLResponse]
+	:param ctx: template variables shared by every answer (a warning may be added)
+	:type ctx: dict
+	:param df: dataset, missing values marked
+	:type df: pd.DataFrame
+	:param query: the question
+	:type query: str
+	:param chart: chart choice
+	:type chart: str
+	:return: the fragment
+	:rtype: HTMLResponse
+	"""
+	spec = with_ranking_metric(build_query_spec(query, df), df)
+	result = apply_query_spec(df, spec)
 	unavailable = unavailable_columns(df)
 	mentioned = unavailable_fields_mentioned(query, unavailable)
 	if mentioned:
