@@ -35,7 +35,7 @@ from typing import Literal
 
 from loguru import logger
 
-from sourcing_intel_cli.datasets import DB_PREFIX, safe_child, slugify
+from sourcing_intel_cli.datasets import DATASET_SUFFIX_SEP, DB_PREFIX, safe_child, slugify
 from sourcing_intel_cli.ingest import ingest_page
 from sourcing_intel_cli.proxies_providers import (
 	SCRAPE_MODES,
@@ -51,6 +51,7 @@ MAX_PAGES = 50
 JOB_TTL_SECONDS = 48 * 3600
 MAX_ENTRIES = 1_000
 _SESSION_ID = re.compile(r"[0-9a-f]{12}")
+_DATASET_SUFFIX = re.compile(r"[a-z0-9_]{1,16}")
 
 
 class AlreadyRunning(RuntimeError):
@@ -154,6 +155,10 @@ class JobManager:
 	:type ttl_seconds: float
 	:param max_entries: registry size above which the oldest finished jobs are dropped
 	:type max_entries: int
+	:param on_finish: called with the final snapshot of every job, from the
+		worker thread, before ``wait`` returns; its exceptions are logged and
+		swallowed
+	:type on_finish: Callable[[Job], None] | None
 	"""
 
 	def __init__(
@@ -164,6 +169,7 @@ class JobManager:
 		clock: Callable[[], float] = time.time,
 		ttl_seconds: float = JOB_TTL_SECONDS,
 		max_entries: int = MAX_ENTRIES,
+		on_finish: Callable[[Job], None] | None = None,
 	) -> None:
 		self._max_workers = max_workers
 		self._scraper = scraper
@@ -171,6 +177,7 @@ class JobManager:
 		self._clock = clock
 		self._ttl = ttl_seconds
 		self._max_entries = max_entries
+		self._on_finish = on_finish
 		self._lock = threading.Lock()
 		self._jobs: OrderedDict[str, Job] = OrderedDict()
 		self._finished: dict[str, threading.Event] = {}
@@ -207,11 +214,22 @@ class JobManager:
 		del self._jobs[job_id]
 		self._finished.pop(job_id, None)
 
-	def start(self, session_id: str, keywords: str, mode: str, pages: int, api_key: str) -> Job:
+	def start(
+		self,
+		session_id: str,
+		keywords: str,
+		mode: str,
+		pages: int,
+		api_key: str,
+		dataset_suffix: str | None = None,
+	) -> Job:
 		"""Register a scrape and run it in the background.
 
 		The search's scraped-pages folder is emptied and its database deleted
-		before the first page, so the same keywords always start fresh.
+		before the first page, so the same keywords always start fresh. A
+		``dataset_suffix`` gives the search its own folder and database
+		(``…_<slug>.<suffix>.sqlite``), so a retry leaves the first attempt's
+		offers alone.
 
 		:param session_id: visitor's session id (12 lowercase hex characters)
 		:type session_id: str
@@ -223,10 +241,12 @@ class JobManager:
 		:type pages: int
 		:param api_key: the visitor's ScrapingBee key, passed to the scraper only
 		:type api_key: str
+		:param dataset_suffix: optional suffix (``[a-z0-9_]{1,16}``) of the dataset name
+		:type dataset_suffix: str | None
 		:return: snapshot of the new, running job
 		:rtype: Job
-		:raises ValueError: malformed session id, unknown mode, page count out
-			of range, or empty key (an empty key would make the scraper fall
+		:raises ValueError: malformed session id or dataset suffix, unknown mode,
+			page count out of range, or empty key (an empty key would make the scraper fall
 			back to the owner's key)
 		:raises AlreadyRunning: if this session already has a running job
 		:raises ServerBusy: if ``max_workers`` jobs are already running
@@ -239,11 +259,16 @@ class JobManager:
 			raise ValueError(f"Pages must be between 1 and {MAX_PAGES}")
 		if not api_key or not api_key.strip():
 			raise ValueError("A ScrapingBee key is required")
+		if dataset_suffix is not None and (
+			not isinstance(dataset_suffix, str) or not _DATASET_SUFFIX.fullmatch(dataset_suffix)
+		):
+			raise ValueError("Malformed dataset suffix")
 
 		slug = slugify(keywords)
+		name = slug if dataset_suffix is None else f"{slug}{DATASET_SUFFIX_SEP}{dataset_suffix}"
 		session_dir = self._root / session_id
-		pages_dir = safe_child(session_dir / "scraped_pages", slug)
-		db_path = session_dir / "db" / f"{DB_PREFIX}_{slug}.sqlite"
+		pages_dir = safe_child(session_dir / "scraped_pages", name)
+		db_path = session_dir / "db" / f"{DB_PREFIX}_{name}.sqlite"
 
 		now = self._clock()
 		with self._lock:
@@ -339,6 +364,12 @@ class JobManager:
 				job.finished_at = self._clock()
 				summary = f"{state}, {job.pages_done} page(s), {job.products} product(s)"
 				event = self._finished.get(job.id)
+				final = dataclasses.replace(job)
+			if self._on_finish is not None:
+				try:
+					self._on_finish(final)
+				except Exception as e:  # noqa: BLE001
+					logger.error(f"Scrape job {job.id}: on_finish failed ({type(e).__name__})")
 			if event is not None:
 				event.set()
 		logger.info(f"Scrape job {job.id} ended: {summary}")

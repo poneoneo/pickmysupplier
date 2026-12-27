@@ -324,3 +324,36 @@ def test_registry_is_bounded(managers, tmp_path):
 def test_wait_on_unknown_job_returns_none(managers, tmp_path):
 	jm = managers(scraper=_fake_scraper(pages=1), sessions_root=tmp_path)
 	assert jm.wait("missing", timeout=0.01) is None
+
+
+def test_dataset_suffix_gets_its_own_database_and_folder(managers, tmp_path):
+	jm = managers(scraper=_fake_scraper(pages=1), sessions_root=tmp_path)
+	first = _run(jm, jm.start(S1, "wireless earbuds", "html", 1, KEY))
+	second = _run(jm, jm.start(S1, "wireless earbuds", "api", 1, KEY, dataset_suffix="search_api"))
+	assert second.db_path == tmp_path / S1 / "db" / "sourcing_intel_wireless_earbuds.search_api.sqlite"
+	assert (tmp_path / S1 / "scraped_pages" / "wireless_earbuds.search_api" / "page_1").is_dir()
+	assert len(load_products_with_suppliers(first.db_path)) == 3
+	assert len(load_products_with_suppliers(second.db_path)) == 3
+
+
+@pytest.mark.parametrize("suffix", ["", "Search", "../x", "a.b", "x" * 17, 3])
+def test_malformed_dataset_suffix_refused(managers, tmp_path, suffix):
+	jm = managers(scraper=_fake_scraper(pages=1), sessions_root=tmp_path)
+	with pytest.raises(ValueError):
+		jm.start(S1, "earbuds", "html", 1, KEY, dataset_suffix=suffix)
+
+
+def test_on_finish_gets_the_final_snapshot_before_wait_returns(managers, tmp_path):
+	seen: list[Job] = []
+	jm = managers(scraper=_fake_scraper(pages=2, block_at=2), sessions_root=tmp_path, on_finish=seen.append)
+	job = _run(jm, jm.start(S1, "earbuds", "api", 2, KEY))
+	assert [(j.id, j.state, j.error_reason, j.pages_done) for j in seen] == [(job.id, "blocked", "api", 1)]
+
+
+def test_on_finish_error_is_swallowed(managers, tmp_path):
+	def boom(job):
+		raise RuntimeError("callback failed")
+
+	jm = managers(scraper=_fake_scraper(pages=1), sessions_root=tmp_path, on_finish=boom)
+	assert _run(jm, jm.start(S1, "earbuds", "api", 1, KEY)).state == "done"
+	assert _run(jm, jm.start(S1, "other", "api", 1, KEY)).state == "done"

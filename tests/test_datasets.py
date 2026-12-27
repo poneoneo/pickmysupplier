@@ -105,6 +105,12 @@ class TestDatasetLabel:
 
 		assert dataset_label(Path(f"{DB_PREFIX}_wireless_earbuds.sqlite")) == "wireless earbuds"
 
+	def test_suffix_is_shown_in_brackets(self):
+		from pathlib import Path
+
+		label = dataset_label(Path(f"{DB_PREFIX}_wireless_earbuds.results_page.sqlite"))
+		assert label == "wireless earbuds (results page)"
+
 	def test_legacy_database_gets_a_distinct_marker(self):
 		from pathlib import Path
 

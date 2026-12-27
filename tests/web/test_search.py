@@ -60,7 +60,7 @@ def search_jobs(monkeypatch, fake):
 	managers: list[JobManager] = []
 
 	def make(**kwargs) -> JobManager:
-		jm = JobManager(scraper=fake, sessions_root=Path("sessions"), **kwargs)
+		jm = JobManager(scraper=fake, sessions_root=Path("sessions"), on_finish=search.record_job_outcome, **kwargs)
 		managers.append(jm)
 		monkeypatch.setattr(search, "job_manager", jm)
 		return jm
@@ -176,7 +176,7 @@ def test_estimate_warns_when_cost_exceeds_balance(client_with_key_590):
 
 
 def test_estimate_bad_pages_is_inline_error(client):
-	for pages in ("0", "51", "abc", ""):
+	for pages in ("0", "51", "abc", "", "9" * 5000):
 		response = client.get(f"/search/estimate?mode=html&pages={pages}")
 		assert response.status_code == 200 and "from 1 to 50" in response.text
 
@@ -221,6 +221,7 @@ def test_start_without_key_asks_for_it(client, fake):
 		("earbuds", "html", "0", "from 1 to 50"),
 		("earbuds", "html", "51", "from 1 to 50"),
 		("earbuds", "html", "two", "from 1 to 50"),
+		("earbuds", "html", "9" * 5000, "from 1 to 50"),
 		("earbuds", "bogus", "1", "Choose a scraping mode"),
 	],
 )
@@ -288,7 +289,8 @@ def test_rows_are_appended_not_replaced(client_with_key_590, fake):
 	last = _progress(client_with_key_590, job_id, shown=3, seen=1)
 	assert last.status_code == 286 and _rows(last.text) == 3
 	assert last.text.count(" v2") == 3  # only page 2's offers, appended at the bottom
-	assert last.headers.get("HX-Trigger") == "credits-changed"
+	# The final answer refreshes credits after its swap (see test_final_answer_refreshes_credits_after_swap).
+	assert last.headers.get("HX-Trigger-After-Swap") == "credits-changed"
 	assert "6 offers from" in last.text
 
 
@@ -431,3 +433,86 @@ def test_lifespan_shuts_the_job_manager_down_without_waiting(app, monkeypatch):
 	with TestClient(app):
 		pass
 	assert calls == [False]
+
+
+# --- Review fixes ---------------------------------------------------------------------
+
+
+def _retry(client, job_id: str):
+	return client.post("/search/retry", data={"job_id": job_id, "csrf_token": client.csrf}, headers=HTMX)
+
+
+def _final(job_id: str):
+	from web.routes import search
+
+	final = search.job_manager.wait(job_id, timeout=10)
+	assert final is not None and final.state != "running"
+	return final
+
+
+def test_retry_keeps_the_first_attempts_offers(client_with_key_590, fake):
+	from sourcing_intel_cli.explore_data import load_products_with_suppliers
+
+	fake.block_at = 2
+	first_id = _job_id(_start(client_with_key_590, mode="html", pages="2").text)
+	first = _final(first_id)
+	assert first.state == "blocked" and len(load_products_with_suppliers(first.db_path)) == 3
+
+	fake.block_at = None
+	retry = _retry(client_with_key_590, first_id)
+	assert "3 offers from the Results page attempt are kept" in retry.text
+	assert 'href="/explore?dataset=wireless+earbuds"' in retry.text
+	second = _final(_job_id(retry.text))
+	assert second.db_path != first.db_path and second.db_path.name.endswith(".search_api.sqlite")
+
+	# The paid-for offers of the blocked attempt are still there, the retry has its own.
+	assert len(load_products_with_suppliers(first.db_path)) == 3
+	assert len(load_products_with_suppliers(second.db_path)) == 6
+
+	done = _progress(client_with_key_590, second.id)
+	assert done.status_code == 286 and "Compare them" in done.text
+	assert 'href="/explore?dataset=wireless+earbuds+%28search+api%29"' in done.text
+	explore = client_with_key_590.get("/explore?dataset=wireless+earbuds+%28search+api%29")
+	assert explore.status_code == 200
+	assert "<option value=\"wireless earbuds\"" in explore.text
+	assert "selected>wireless earbuds (search api)<" in explore.text
+
+
+def test_outcome_recorded_without_polling(client_with_key_590, blocking_scraper):
+	_final(_job_id(_start(client_with_key_590, mode="api").text))
+	assert client_with_key_590.get("/search").text.count("failed earlier in this session") == 1
+	second = _job_id(_start(client_with_key_590, mode="html").text)
+	_final(second)
+	calls = len(blocking_scraper.calls)
+	response = _retry(client_with_key_590, second)
+	assert response.status_code == 200 and "already failed in this session too" in response.text
+	assert "/search/jobs/" not in response.text and len(blocking_scraper.calls) == calls
+
+
+def test_retry_refused_for_a_finished_search(client_with_key_590, fake):
+	job_id = _job_id(_start(client_with_key_590).text)
+	_final(job_id)
+	response = _retry(client_with_key_590, job_id)
+	assert response.status_code == 200 and "Only a search the marketplace blocked can be retried" in response.text
+	assert "/search/jobs/" not in response.text and len(fake.calls) == 1
+
+
+def test_retry_refused_for_another_sessions_job(client_a, client_b, fake, fake_balance_590):
+	fake.block_at = 1
+	_add_key(client_a)
+	_add_key(client_b, "OTHERKEY123")
+	job_id = _job_id(_start(client_a, mode="api").text)
+	_final(job_id)
+	response = _retry(client_b, job_id)
+	assert response.status_code == 200 and "was interrupted" in response.text and len(fake.calls) == 1
+
+
+def test_final_answer_refreshes_credits_after_swap(client_with_key_590, fake):
+	for setup in (lambda: None, lambda: setattr(fake, "block_at", 1)):
+		setup()
+		job_id = _job_id(_start(client_with_key_590, mode="api").text)
+		_final(job_id)
+		response = _progress(client_with_key_590, job_id)
+		assert response.status_code == 286
+		assert response.headers.get("HX-Trigger-After-Swap") == "credits-changed"
+		assert "HX-Trigger" not in response.headers

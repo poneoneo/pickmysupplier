@@ -1,5 +1,6 @@
 {% if initial %}<section class="job" id="job">
 <h2 class="job-title">“{{ job.keywords }}” · {{ mode_label }} mode</h2>
+{% if previous %}<p class="note">The {{ "{:,}".format(previous.count) }} offer{{ "" if previous.count == 1 else "s" }} from the {{ previous.mode_label }} attempt are kept in their own dataset: <a href="{{ previous.url }}">open them in Explore</a>.</p>{% endif %}
 {% endif %}
 {% if interrupted %}
 <div id="job-status" class="job-status">
