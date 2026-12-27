@@ -1,0 +1,3 @@
+{% macro field_error(id, message, oob=False) -%}
+<span class="field-error" id="{{ id }}" role="alert"{% if oob %} hx-swap-oob="true"{% endif %}>{{ message or "" }}</span>
+{%- endmacro %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_explore_macros.html" import field_error %}
+{% block title %}Explore · PickMySupplier{% endblock %}
+{% block content %}
+<div id="explore">
+<h1>Explore</h1>
+
+<form class="explore-form" action="/explore" method="get" hx-get="/explore" hx-trigger="change, keyup changed delay:400ms" hx-target="#results" hx-push-url="true" hx-include="#explore-state">
+	<label class="field">Dataset
+		<select name="dataset" hx-get="/explore" hx-trigger="change" hx-target="#explore" hx-select="#explore" hx-swap="outerHTML" hx-push-url="true" hx-include="none">
+			{% for key in datasets %}
+			<option value="{{ key }}"{% if key == form.dataset %} selected{% endif %}>{{ key }}</option>
+			{% endfor %}
+		</select>
+	</label>
+	<label class="field">Quantity
+		<input type="text" name="quantity" inputmode="numeric" placeholder="e.g. 200" value="{{ form.quantity }}" autocomplete="off">
+		{{ field_error("quantity-error", qty_error) }}
+	</label>
+	{% if not no_ratings %}
+	<label class="field">Min. rating
+		<input type="text" name="min_rating" inputmode="decimal" placeholder="0–5" value="{{ form.min_rating }}" autocomplete="off">
+		{{ field_error("rating-error", rating_error) }}
+	</label>
+	{% endif %}
+	<noscript><button class="button primary" type="submit">Apply</button></noscript>
+</form>
+
+<div id="results" aria-live="polite">
+{% include "_explore_results.html" %}
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% from "_explore_macros.html" import field_error %}
+{% if oob %}{{ field_error("quantity-error", qty_error, True) }}{{ field_error("rating-error", rating_error, True) }}{% endif %}
+<div id="explore-state" hidden>
+	<input type="hidden" name="show_unrated" value="{{ form.show_unrated }}">
+	<input type="hidden" name="show_unknown_moq" value="{{ form.show_unknown_moq }}">
+	<input type="hidden" name="sort" value="{{ form.sort }}">
+	<input type="hidden" name="dir" value="{{ form.dir }}">
+</div>
+{% if empty_dataset %}
+<p class="empty">This dataset has no offers yet.</p>
+{% else %}
+<p class="coverage num">Ratings for {{ cov.ratings }} % of offers · MOQ for {{ cov.moq }} % <a class="download" href="{{ download_url }}">Download CSV</a></p>
+{% if no_ratings %}
+<p class="note">This search has no ratings, so offers can only be compared on price and MOQ.</p>
+{% endif %}
+
+<ul class="hidden-notes">
+	{% if result.hidden_unrated %}
+	<li>{{ result.hidden_unrated }} unrated offer{{ "" if result.hidden_unrated == 1 else "s" }} hidden — <a href="{{ unrated_url }}" hx-get="{{ unrated_url }}" hx-target="#results" hx-push-url="true">show</a></li>
+	{% endif %}
+	{% if result.hidden_unknown_moq %}
+	<li>{{ result.hidden_unknown_moq }} offer{{ "" if result.hidden_unknown_moq == 1 else "s" }} with unknown MOQ hidden — <a href="{{ unknown_moq_url }}" hx-get="{{ unknown_moq_url }}" hx-target="#results" hx-push-url="true">show</a></li>
+	{% endif %}
+	{% if result.excluded_by_moq %}
+	<li>{{ result.excluded_by_moq }} offer{{ "" if result.excluded_by_moq == 1 else "s" }} need more than your quantity.</li>
+	{% endif %}
+</ul>
+
+{% if not rows %}
+<p class="empty">No offer matches these filters. Try a larger quantity or a lower minimum rating.</p>
+{% else %}
+<div class="pick-grid">
+	{% for p in picks %}
+	<article class="card pick">
+		<h3>{{ p.label }}</h3>
+		<p class="pick-supplier">{{ p.supplier }}</p>
+		<p class="pick-product">{{ p.product }}</p>
+		<p class="num pick-price">{{ p.price }}</p>
+		<p class="num">{{ p.rating }}</p>
+		<p class="note">{{ p.rule }}</p>
+	</article>
+	{% endfor %}
+</div>
+
+<div class="table-wrap">
+	<table>
+		<thead>
+			<tr>
+				{% for h in headers %}
+				<th><a href="{{ h.url }}" hx-get="{{ h.url }}" hx-target="#results" hx-push-url="true">{{ h.label }}{{ h.arrow }}</a></th>
+				{% endfor %}
+				{% if show_verified %}<th>Verified</th>{% endif %}
+			</tr>
+		</thead>
+		<tbody>
+			{% for r in rows %}
+			<tr>
+				<td>{{ r.supplier }}</td>
+				<td class="wrap">{{ r.product }}</td>
+				<td class="num">{{ r.price }}</td>
+				<td class="num">{{ r.moq }}</td>
+				<td class="num">{{ r.rating }}</td>
+				<td>{{ r.country }}</td>
+				<td class="num">{{ r.years }}</td>
+				{% if show_verified %}<td>{{ r.verified }}</td>{% endif %}
+			</tr>
+			{% endfor %}
+		</tbody>
+	</table>
+</div>
+{% endif %}
+{% endif %}
