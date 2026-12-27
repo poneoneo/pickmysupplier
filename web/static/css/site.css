@@ -137,10 +137,10 @@ h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
 .fixed-charts .chart-grid { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 
 /* Credits pill and key form */
-.credits-pill { position: relative; display: inline-flex; align-items: center; gap: 0.5rem; }
+.credits-pill { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
 .credits-pill .num { font-family: var(--font-mono); }
 .credits-bad { color: #b45309; font-weight: 500; }
-.credits-reason { display: none; }
+.credits-reason { flex-basis: 100%; max-width: 22rem; font-family: Inter, sans-serif; font-size: 0.75rem; color: #b45309; }
 .credits-link { background: none; border: 1px solid #e2e8f0; border-radius: 999px; padding: 0.15rem 0.7rem; color: #0f766e; font: inherit; cursor: pointer; }
 .credits-link:hover { border-color: #0f766e; }
 #key-form-slot:empty { display: none; }

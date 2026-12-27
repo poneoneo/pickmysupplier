@@ -16,6 +16,17 @@ MAX_ENTRIES = 10_000
 _SWEEP_EVERY = 256
 
 
+def mask_key(key: str) -> str:
+	"""Displayable form of a key: four dots and its last 4 characters (dots only if short).
+
+	:param key: the raw key
+	:type key: str
+	:return: masked text, never the whole key
+	:rtype: str
+	"""
+	return "•••• " + key[-4:] if len(key) > 8 else "••••"
+
+
 class KeyStore:
 	"""Thread-safe, size-bounded, expiring map of session id to ScrapingBee key.
 
@@ -127,12 +138,12 @@ class KeyStore:
 
 		:param session_id: anonymous session id
 		:type session_id: str
-		:return: e.g. ``"•••• XYZ9"``, or None if no key
+		:return: e.g. ``"•••• XYZ9"`` (only ``"••••"`` for a key of 8 characters or fewer), or None if no key
 		:rtype: str | None
 		"""
 		with self._lock:
 			key = self._live(session_id, self._clock(), touch=False)
-		return None if key is None else "•••• " + key[-4:]
+		return None if key is None else mask_key(key)
 
 
 key_store = KeyStore()

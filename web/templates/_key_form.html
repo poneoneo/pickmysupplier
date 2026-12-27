@@ -1,4 +1,4 @@
-<form class="key-form" hx-post="/key" hx-target="#credits-pill" hx-swap="outerHTML">
+<form class="key-form" method="post" action="/key" hx-post="/key" hx-target="#credits-pill" hx-swap="outerHTML">
 	<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 	<label for="api_key">Your ScrapingBee key</label>
 	<p class="key-note">Kept in server memory for your visit only, never written to disk.</p>

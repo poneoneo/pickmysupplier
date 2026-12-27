@@ -10,11 +10,15 @@ from loguru import logger
 
 from sourcing_intel_cli.proxies_providers import ScrapingBeeKeyError
 from sourcing_intel_cli.scrapingbee_usage import fetch_credit_balance
-from web.keys import key_store
+from web.keys import key_store, mask_key
+from web.rate_limit import SlidingWindowLimiter, client_key
 from web.rendering import render
 from web.sessions import require_csrf, session_id
 
 router = APIRouter()
+
+# Each pill refresh is a ScrapingBee call: cap them per client network.
+credits_limiter = SlidingWindowLimiter(limit=120, window_seconds=3600)
 
 QUOTA_MESSAGE = (
 	"Your ScrapingBee key has no credits left. Check your ScrapingBee dashboard, free credits are limited."
@@ -25,20 +29,27 @@ INVALID_MESSAGE = (
 )
 
 
-def _pill(request: Request, trigger: bool = False) -> HTMLResponse:
+def _pill(request: Request, trigger: bool = False, fetch: bool = True) -> HTMLResponse:
 	"""Render the credits pill for the visitor's current key state.
 
 	:param request: current request
 	:type request: Request
 	:param trigger: send ``HX-Trigger: credits-changed`` so other pills refresh
 	:type trigger: bool
+	:param fetch: whether to ask ScrapingBee for the balance (False: "Checking" placeholder)
+	:type fetch: bool
 	:return: pill fragment
 	:rtype: HTMLResponse
 	"""
 	sid = session_id(request)
 	key = key_store.get(sid)
-	context: dict[str, object] = {"state": "none", "masked": key_store.masked(sid)}
-	if key is not None:
+	context: dict[str, object] = {"state": "none", "masked": None if key is None else mask_key(key)}
+	if key is not None and not fetch:
+		context["state"] = "checking"
+	elif key is not None:
+		if not credits_limiter.allow(client_key(request.client.host if request.client else None)):
+			context["state"] = "unavailable"
+			return render(request, "_credits_pill.html", **context)
 		try:
 			balance = fetch_credit_balance(key)
 		except ScrapingBeeKeyError as error:
@@ -87,7 +98,7 @@ def save_key(request: Request, api_key: str = Form("", max_length=500)) -> HTMLR
 	:type request: Request
 	:param api_key: key as pasted
 	:type api_key: str
-	:return: pill fragment with ``HX-Trigger: credits-changed`` (400 and the form if empty)
+	:return: "Checking" pill with ``HX-Trigger: credits-changed`` (the form with an error if empty)
 	:rtype: HTMLResponse
 	"""
 	sid = session_id(request)
@@ -97,9 +108,12 @@ def save_key(request: Request, api_key: str = Form("", max_length=500)) -> HTMLR
 		response = render(
 			request, "_key_form.html", masked=key_store.masked(sid), error="Paste your ScrapingBee key first."
 		)
-		response.status_code = 400
+		# htmx 2 does not swap 4xx answers, so answer 200 and aim the form at its own slot.
+		response.headers["HX-Retarget"] = "#key-form-slot"
+		response.headers["HX-Reswap"] = "innerHTML"
 		return response
-	return _pill(request, trigger=True)
+	# The nav refreshes the balance itself on credits-changed: no second ScrapingBee call here.
+	return _pill(request, trigger=True, fetch=False)
 
 
 @router.post("/key/clear", response_class=HTMLResponse, dependencies=[Depends(require_csrf)])

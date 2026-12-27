@@ -1,8 +1,10 @@
 <span class="credits-pill" id="credits-pill">
 {% if state == "ok" %}
 	<span class="credits-label">Credits</span> <span class="num">{{ "{:,}".format(remaining) }} / {{ "{:,}".format(maximum) }}</span>
+{% elif state == "checking" %}
+	<span class="credits-label">Checking…</span>
 {% elif state == "refused" %}
-	<span class="credits-bad" title="{{ reason }}">Key not working</span>
+	<span class="credits-bad">Key not working</span>
 	<span class="credits-reason">{{ reason }}</span>
 {% elif state == "unavailable" %}
 	<span class="credits-bad">Credits unavailable</span>
