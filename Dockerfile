@@ -37,7 +37,8 @@ RUN chown app:app /app && mkdir -p sessions logs && chown app:app sessions logs
 USER app
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \n	CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+	CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
 
 # Commande : le site FastAPI. Un seul worker : les sessions
 # visiteur vivent en mémoire du processus.

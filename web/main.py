@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from starlette.middleware.sessions import SessionMiddleware
 
+from sourcing_intel_cli.datasets import cleanup_stale_sessions
 from web.rendering import BASE_DIR
 from web.routes import search as search_routes
 from web.routes.credits import router as credits_router
@@ -28,16 +29,41 @@ async def _warm_in_background() -> None:
 		logger.exception("Warming the Home charts failed; Home will retry on first request")
 
 
+PURGE_INTERVAL_SECONDS = 3600
+
+
+async def _purge_loop(interval: float = PURGE_INTERVAL_SECONDS) -> None:
+	"""Delete visitors' data older than 48 h, now and then every ``interval`` seconds.
+
+	Sessions with a running search are kept. A failure is logged and never
+	stops the loop.
+
+	:param interval: seconds between two passes
+	:type interval: float
+	:return: never returns normally (cancelled on shutdown)
+	:rtype: None
+	"""
+	while True:
+		try:
+			keep = search_routes.job_manager.running_session_ids()
+			await asyncio.to_thread(cleanup_stale_sessions, keep=keep)
+		except Exception:  # noqa: BLE001
+			logger.exception("Purge of stale sessions failed; will retry at the next pass")
+		await asyncio.sleep(interval)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-	"""Start the Home chart warm-up in the background and yield immediately.
+	"""Start the Home chart warm-up and the hourly session purge in the background.
 
 	On shutdown, running searches are not waited for: a restart interrupts
 	them (their pages already stored stay in the visitor's database).
 	"""
 	app.state.warm_task = asyncio.create_task(_warm_in_background())
+	app.state.purge_task = asyncio.create_task(_purge_loop())
 	yield
 	app.state.warm_task.cancel()
+	app.state.purge_task.cancel()
 	search_routes.job_manager.shutdown(wait=False)
 
 

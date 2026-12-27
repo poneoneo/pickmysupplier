@@ -57,8 +57,9 @@ gratuite, comment les données sont organisées, mode d'emploi). Thème clair
   Syphoon a été retiré (service disparu) puis BrightData (CDP, Scraping
   Browser) a aussi été retiré le 2026-08-20 à la demande de l'utilisateur —
   ScrapingBee est maintenant le seul fournisseur de proxy. Chaque visiteur
-  doit fournir sa propre clé gratuite pour scraper (bouton "Scrape live"
-  désactivé sans clé) — pas de clé partagée/démo sur le site public, voir
+  doit fournir sa propre clé gratuite pour scraper (page Search : le
+  formulaire refuse de lancer un relevé sans clé ; la clé reste en mémoire
+  serveur, `web/keys.py`) — pas de clé partagée/démo sur le site public, voir
   Historique des décisions (2026-09-06).
 - **Parsing HTML** : `selectolax`
 - **Modèles/DB** : SQLModel + SQLAlchemy, backend SQLite uniquement
@@ -86,19 +87,19 @@ gratuite, comment les données sont organisées, mode d'emploi). Thème clair
   dans le prompt, sinon un filtre sur `country_name` devine `"China"` alors
   que les données stockent `"chine"` (minuscule, français — voir
   `utils_scrapping.country_name`), et retourne silencieusement zéro ligne.
-- **Visualisation** : ECharts — `chart_builder.py` construit
-  les dicts d'`option` ECharts (histogramme/barres/boîte à
+- **Visualisation** : ECharts 5.6.0, thème clair — `chart_builder.py`
+  construit les dicts d'`option` ECharts (histogramme/barres/boîte à
   moustaches/nuage de points/carte) au lieu de `plotly.express` (retiré).
-  `render_echarts_html()` (`chart_builder.py`) rend ces dicts en HTML brut
-  (echarts.js + son thème "dark" officiel chargés depuis un CDN, hash
-  vérifié via Subresource Integrity), affiché via
-  `st.components.v1.html()` — **pas** le package `streamlit-echarts`,
-  retiré le 2026-09-06 : son wrapper (épinglé à `0.4.0` pour une
-  incompatibilité antérieure, non liée) ne rendait plus aucune série de
-  données contre les versions récentes de Streamlit — reproduit avec un
-  graphique minimal sans rapport avec le code du projet, donc bug de la
-  librairie elle-même, pas du code. La 0.7.0 (dernière version) est pire
-  (rien ne s'affiche du tout). Voir Historique des décisions.
+  Côté site : `web/charts.py` (`light_option()` adapte l'option au thème
+  clair, `chart_context()` prépare le contexte du template), le template
+  `web/templates/_chart.html` embarque l'option en JSON dans un
+  `<script class="chart-data">`, et `web/static/js/charts.js` l'initialise
+  (idempotent, compatible avec les échanges de DOM d'HTMX, redimensionne les
+  graphiques). `echarts-5.6.0.min.js` et `htmx-2.0.4.min.js` sont **vendus**
+  dans `web/static/vendor/` (pas de CDN). `render_echarts_html()` de
+  `chart_builder.py` (rendu HTML brut pour Streamlit) n'est plus utilisé par
+  le site ; historique : le package `streamlit-echarts` avait été retiré le
+  2026-09-06 (ne dessinait plus aucune série sous Streamlit 1.61.1).
 - **Logs** : `loguru` ; **affichage terminal legacy** : `rich` (encore
   utilisé dans `proxies_providers.py` pour les messages de progression)
 
@@ -109,10 +110,20 @@ sourcing_intel_cli_project/
 ├── app.py                          # Page « le site a déménagé » (Streamlit Cloud seulement)
 ├── Dockerfile / deploy/            # Image + Caddy + docker-compose (un seul service `web`)
 ├── requirements.txt
-├── web/                            # Site FastAPI + Jinja2 + HTMX (point d'entrée : web/main.py)
-│   ├── routes/                     #   pages.py (Home/Help), explore.py, nl.py, search.py, credits.py
-│   ├── templates/ static/          #   Jinja2 + assets versionnés (cache busting)
-│   └── jobs.py keys.py sessions.py rate_limit.py charts.py ...  # relevés en arrière-plan, clé en mémoire, sessions
+├── web/                            # Site FastAPI + Jinja2 + HTMX (jamais d'import streamlit)
+│   ├── main.py                     #   create_app() : middleware de session, routes, /health ;
+│   │                                 lifespan (préchauffe des graphiques Home + purge horaire des sessions)
+│   ├── rendering.py                #   moteur Jinja2, BASE_DIR, rendu partagé des templates
+│   ├── sessions.py                 #   session anonyme (cookie signé) + jeton CSRF
+│   ├── keys.py                     #   clé ScrapingBee du visiteur : mémoire serveur uniquement
+│   ├── jobs.py                     #   JobManager : relevés en arrière-plan, page par page
+│   ├── rate_limit.py               #   limiteur à fenêtre glissante, en mémoire
+│   ├── charts.py                   #   light_option() / chart_context() : options ECharts thème clair
+│   ├── datasets_web.py             #   jeux de données ouvrables par un visiteur (exemple + les siens)
+│   ├── routes/                     #   pages.py (Home, Help, world.json), explore.py, nl.py (questions),
+│   │                                 search.py (relevés en direct), credits.py (pastille + formulaire de clé)
+│   ├── templates/                  #   base.html, home/help/explore/search.html + fragments HTMX (_*.html)
+│   └── static/                     #   css/site.css, js/charts.js + explore.js, vendor/ (echarts, htmx)
 └── sourcing_intel_cli/
     ├── __init__.py                  # Charge .env (ou st.secrets en repli, utile pour app.py sur Streamlit Cloud) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
     ├── nl_search.py                    # build_query_spec() (Groq, JSON mode) + apply_query_spec()
@@ -183,8 +194,8 @@ fait un `ALTER TABLE` idempotent au démarrage si la colonne manque.
 ## Flux de données (bout en bout)
 
 Tout ce que produit un scrape en direct est namespacé sous
-`sessions/<session_id>/` (`session_id` généré par `app.py::_get_session_id()`,
-stocké dans `st.session_state`) — l'hébergement public reçoit plusieurs
+`sessions/<session_id>/` (`session_id` : 12 caractères hex dans le cookie de session signé,
+`web/sessions.py::session_id`) — l'hébergement public reçoit plusieurs
 visiteurs en même temps, donc sans cet espacement un visiteur pouvait voir
 les données scrapées par un autre ; voir
 `docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`
@@ -252,9 +263,7 @@ et `GROQ_API_KEY` peuvent aussi venir de `st.secrets` — voir le repli dans
   `:return: ...`, `:rtype: ...` — tous les fichiers existants suivent ce
   format, le garder pour toute nouvelle fonction
 - **Type hints** sur les signatures de fonction
-- Logging via `loguru.logger`, pas de `print()` sauf dans `app.py` (Streamlit
-  a ses propres primitives d'affichage : `st.success`, `st.error`, etc. —
-  les utiliser plutôt que `print`/`rprint`)
+- Logging via `loguru.logger`, jamais de `print()`/`rprint`
 
 ## Tests et CI
 
@@ -281,23 +290,11 @@ le numéro, relancer `python -m pytest`, puis commit.
   etc.) n'a toujours pas été testé en conditions réelles au-delà de ce qui
   est documenté ici. **Considère tout le reste comme non validé jusqu'à
   preuve du contraire.**
-- **Graphiques ECharts qui ne s'affichaient plus, résolu le 2026-09-06** :
-  signalé par l'utilisateur en conditions réelles (pas juste le bac à
-  sable de test — vérifié à l'identique dans les deux). Cause confirmée :
-  le package `streamlit-echarts` (épinglé à `0.4.0`) ne rendait plus
-  aucune série de données contre le Streamlit installé (`1.61.1`) —
-  reproduit avec un graphique minimal hardcodé, sans rapport avec le code
-  du projet (axes affichés, séries jamais dessinées), donc bug de la
-  librairie/son bundle ECharts embarqué, pas du code de l'app. Deux pistes
-  écartées avant la solution retenue : `key=` explicite sur chaque
-  `st_echarts` (aucun effet), mise à jour vers `streamlit-echarts==0.7.0`
-  (pire — plus rien ne s'affiche du tout, confirme la note déjà présente
-  dans `requirements.txt` sur l'API "components v2"/`asset_dir` manquante).
-  Solution : `chart_builder.render_echarts_html()` contourne le wrapper
-  entièrement (HTML brut + echarts.js officiel + son thème "dark" officiel,
-  chargés depuis un CDN avec hash Subresource Integrity), affiché via
-  `st.components.v1.html()` — dépendance `streamlit-echarts` retirée de
-  `requirements.txt`.
+- **Purge des sessions** : `web/main.py` lance au démarrage puis toutes les
+  heures `cleanup_stale_sessions` (données de plus de 48 h supprimées), en
+  épargnant les sessions qui ont un relevé en cours
+  (`JobManager.running_session_ids`). Elle ne tourne pas si le site est
+  arrêté ; le `sessions/` du VPS est un volume Docker.
 
 ## Historique des décisions (pour éviter de revenir en arrière par erreur)
 

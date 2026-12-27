@@ -1,6 +1,7 @@
 """Vérifie la configuration de déploiement (lecture texte des fichiers)."""
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,10 +38,20 @@ def test_compose_has_only_web_with_healthcheck() -> None:
 
 
 def test_dockerfile_defaults_to_uvicorn_with_health_check() -> None:
-	d = _read("Dockerfile")
-	assert "EXPOSE 8000" in d and "8501" not in d
-	assert "HEALTHCHECK" in d and "localhost:8000/health" in d
-	assert "web.main:app" in d and "--forwarded-allow-ips=*" in d
+	raw = _read("Dockerfile").replace("\r\n", "\n")
+	assert "EXPOSE 8000" in raw and "8501" not in raw
+	assert "web.main:app" in raw and "--forwarded-allow-ips=*" in raw
+	# Aucun backslash suivi de n/t (séquence d'échappement tapée par erreur).
+	assert not any(chr(92) + c in line for line in raw.splitlines() for c in "nt")
+	joined = raw.replace(chr(92) + "\n", " ")
+	instr = next(line for line in joined.splitlines() if line.startswith("HEALTHCHECK "))
+	tokens = instr[len("HEALTHCHECK "):].split()
+	while tokens[0].startswith("--"):
+		tokens.pop(0)
+	assert tokens[0] == "CMD"
+	args = json.loads(re.split(r"\sCMD\s", instr, maxsplit=1)[1])
+	assert args[:2] == ["python", "-c"]
+	assert "http://localhost:8000/health" in args[2]
 
 
 def test_env_example_never_lists_scrapingbee_key() -> None:
@@ -54,8 +65,15 @@ def test_app_py_is_only_the_moved_page() -> None:
 	a = _read("app.py")
 	assert "st.navigation" not in a and "st.Page" not in a
 	assert "normalize_moved_to_url" in a and "pickmysupplier.com" in a
-	for forbidden in ("web.", "nl_search", "proxies_providers", "engine_and_database"):
-		assert forbidden not in a
+	imported = {
+		line.split()[1].split(".")[0] if line.startswith(("import ", "from ")) else ""
+		for line in a.splitlines()
+	}
+	assert "web" not in imported
+	modules = {
+		line.split()[1] for line in a.splitlines() if line.startswith("from sourcing_intel_cli")
+	}
+	assert modules <= {"sourcing_intel_cli", "sourcing_intel_cli.site_move"}
 	assert len(a.splitlines()) < 80
 
 

@@ -468,6 +468,15 @@ class JobManager:
 				event.set()
 		logger.info(f"Scrape job {job.id} ended: {summary}")
 
+	def running_session_ids(self) -> set[str]:
+		"""Ids of the sessions that currently have a running job.
+
+		:return: session ids with at least one job in the ``running`` state
+		:rtype: set[str]
+		"""
+		with self._lock:
+			return {j.session_id for j in self._jobs.values() if j.state == "running"}
+
 	def get(self, session_id: str, job_id: str) -> Job | None:
 		"""Snapshot of a job, only for the session that started it.
 
