@@ -1,5 +1,5 @@
 # Lancé sur le VPS par deploy/deploy.sh, en trois temps (bascule sans coupure) :
-#   1. up -d --build --wait         (démarre les nouveaux services, sans rien retirer)
+#   1. up -d --build --wait         (démarre les nouveaux services ; Caddy attend qu'ils soient sains)
 #   2. caddy reload                 (Caddy pointe vers les nouveaux services)
 #   3. up -d --remove-orphans       (retire les anciens conteneurs, ex. `app`)
 # Variables lues dans deploy/.env (non committé, voir deploy/.env.example).
@@ -60,9 +60,14 @@ services:
   caddy:
     image: caddy:2.10.2-alpine
     restart: unless-stopped
+    # Long format : Caddy n'est recréé (avec le nouveau Caddyfile) qu'une fois
+    # web et classic en bonne santé. Si ce n'est jamais le cas, `up` échoue
+    # avant de toucher à Caddy, et l'ancien Caddy continue de servir.
     depends_on:
-      - web
-      - classic
+      web:
+        condition: service_healthy
+      classic:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"

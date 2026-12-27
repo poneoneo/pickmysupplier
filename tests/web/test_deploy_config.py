@@ -1,5 +1,6 @@
 """Vérifie la configuration de déploiement (lecture texte des fichiers)."""
 
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,3 +70,17 @@ def test_deploy_script_switches_without_downtime() -> None:
 def test_classic_never_pulls_the_shared_image() -> None:
 	y = _read("deploy/docker-compose.yml")
 	assert "pull_policy: never" in y
+
+
+def test_dockerfile_cmd_is_valid_exec_form_json() -> None:
+	text = _read("Dockerfile").replace(chr(92) + chr(10), " ")
+	cmd = next(line for line in text.splitlines() if line.startswith("CMD "))
+	args = json.loads(cmd[len("CMD "):])
+	assert args[:4] == ["python", "-m", "uvicorn", "web.main:app"]
+	assert "--proxy-headers" in args
+
+
+def test_caddy_waits_for_healthy_backends() -> None:
+	y = _read("deploy/docker-compose.yml")
+	caddy = y[y.index("  caddy:"):]
+	assert caddy.count("condition: service_healthy") == 2
