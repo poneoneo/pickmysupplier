@@ -65,5 +65,5 @@ async def require_csrf(request: Request) -> None:
 			form = await request.form()
 			value = form.get("csrf_token")
 			supplied = value if isinstance(value, str) else None
-	if not supplied or not hmac.compare_digest(supplied, csrf_token(request)):
+	if not supplied or not hmac.compare_digest(supplied.encode(), csrf_token(request).encode()):
 		raise HTTPException(status_code=403, detail="Invalid CSRF token")

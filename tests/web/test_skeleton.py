@@ -40,7 +40,12 @@ def test_nav_and_vendored_assets(client):
 	html = client.get("/help").text
 	assert 'href="/classic/explore"' in html
 	assert 'href="/classic/scraper"' in html
-	assert 'hx-headers' in html and client.csrf in html
+	assert """hx-headers='{"X-CSRF-Token": "%s"}'""" % client.csrf in html
 	assert client.get("/static/vendor/htmx-2.0.4.min.js").status_code == 200
 	assert client.get("/static/vendor/echarts-5.6.0.min.js").status_code == 200
 	assert client.get("/static/css/site.css").status_code == 200
+
+
+def test_csrf_non_ascii_token_is_403_not_500(client):
+	assert client.post("/_csrf-probe", headers={"X-CSRF-Token": "é".encode("utf-8")}).status_code == 403
+	assert client.post("/_csrf-probe", data={"csrf_token": "tokén€"}).status_code == 403

@@ -1,2 +1,3 @@
 # Scripts lancés sur le serveur Linux : toujours en fins de ligne LF.
 *.sh text eol=lf
+web/static/vendor/* -text
