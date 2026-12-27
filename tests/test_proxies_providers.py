@@ -19,7 +19,9 @@ from sourcing_intel_cli.proxies_providers import (
 	_resolve_scrapingbee_key,
 	_fetch_via_scrapingbee,
 	_collect_html_pages,
+	ScrapingBeeProxyProvider,
 )
+from sourcing_intel_cli import proxies_providers
 
 
 class TestResolveScrapingbeeKey:
@@ -293,3 +295,95 @@ class TestResultsPageUrls:
 
 	def test_encodes_keywords(self):
 		assert "keywords=led+strip+%26+bulbs" in next(results_page_urls("led strip & bulbs", 1))
+
+
+class TestOnPageCallback:
+	def test_on_page_called_per_page_in_order(self):
+		seen = []
+		stub = _SequentialStubAPIRequest([_StubResponse(200, "<html>1</html>"), _StubResponse(200, "<html>2</html>")])
+		_collect_html_pages(
+			stub, "e", "k", "earbuds", 2, _NoOpProgress(), None, mode="html",
+			on_page=lambda n, h: seen.append((n, h)),
+		)
+		assert seen == [(1, "<html>1</html>"), (2, "<html>2</html>")]
+
+	def test_captcha_on_page_2_after_page_1_was_delivered(self):
+		seen = []
+		stub = _SequentialStubAPIRequest([_StubResponse(200, "<html>1</html>"), _StubResponse(200, CAPTCHA_PAGE)])
+		with pytest.raises(TargetSiteBlockedError):
+			_collect_html_pages(
+				stub, "e", "k", "earbuds", 2, _NoOpProgress(), None, mode="html",
+				on_page=lambda n, h: seen.append(n),
+			)
+		assert seen == [1]
+
+	def test_skipped_failed_page_does_not_trigger_on_page(self):
+		seen = []
+		stub = _SequentialStubAPIRequest([_StubResponse(500), _StubResponse(200, "<html>2</html>")])
+		_collect_html_pages(
+			stub, "e", "k", "earbuds", 2, _NoOpProgress(), None, mode="html",
+			on_page=lambda n, h: seen.append(n),
+		)
+		assert seen == [2]
+
+	def test_on_page_exception_propagates_and_stops(self):
+		stub = _SequentialStubAPIRequest([_StubResponse(200, "<html>1</html>")] * 2)
+
+		def boom(n, h):
+			raise ValueError("disk full")
+
+		with pytest.raises(ValueError):
+			_collect_html_pages(stub, "e", "k", "earbuds", 2, _NoOpProgress(), None, on_page=boom)
+		assert len(stub.urls_requested) == 1
+
+	def test_every_mode_has_seconds_per_page(self):
+		assert all(m.seconds_per_page > 0 for m in SCRAPE_MODES.values())
+
+
+class _FakePlaywright:
+	class request:
+		@staticmethod
+		def new_context():
+			return _FakeContext()
+
+	def stop(self):
+		pass
+
+
+class _FakeContext:
+	def dispose(self):
+		pass
+
+
+class _FakeSyncPlaywright:
+	def start(self):
+		return _FakePlaywright()
+
+
+class TestSyncScraperWriting:
+	def _patch(self, monkeypatch):
+		writes = []
+		monkeypatch.setattr(proxies_providers, "sync_playwright", lambda: _FakeSyncPlaywright())
+		monkeypatch.setattr(proxies_providers, "write_to_disk", lambda d, pages: writes.append((d, pages)))
+
+		def fake_collect(*args, on_page=None, **kwargs):
+			if on_page:
+				on_page(1, "<html>1</html>")
+			return ["<html>1</html>"]
+
+		monkeypatch.setattr(proxies_providers, "_collect_html_pages", fake_collect)
+		return writes
+
+	def test_without_on_page_writes_to_disk_at_the_end(self, monkeypatch):
+		writes = self._patch(monkeypatch)
+		ScrapingBeeProxyProvider.sync_scraper(save_in="d", key_words="x", page_results=1, api_key="k")
+		assert writes == [("d", ["<html>1</html>"])]
+
+	def test_with_on_page_never_writes_to_disk(self, monkeypatch):
+		writes = self._patch(monkeypatch)
+		seen = []
+		ScrapingBeeProxyProvider.sync_scraper(
+			save_in="d", key_words="x", page_results=1, api_key="k", on_page=lambda n, h: seen.append(n)
+		)
+		assert seen == [1]
+		assert writes == []
