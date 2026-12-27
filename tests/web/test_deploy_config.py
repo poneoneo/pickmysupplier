@@ -19,7 +19,8 @@ def _read(relative: str) -> str:
 
 def test_caddy_routes_classic_then_web() -> None:
 	c = _read("deploy/caddy/Caddyfile")
-	assert c.index("handle /classic /classic/*") < c.index("reverse_proxy web:8000")
+	assert c.index("handle @classic") < c.index("reverse_proxy web:8000")
+	assert "@classic path /classic /classic/*" in c
 	assert "reverse_proxy classic:8501" in c
 	assert "Strict-Transport-Security" in c
 
