@@ -5,7 +5,10 @@
 
 	# Streamlit (ancienne interface) vit sous /classic ; tout le reste est
 	# servi par le nouveau site FastAPI. L'ordre compte : /classic d'abord.
-	handle /classic /classic/* {
+	# `handle` n'accepte qu'un seul matcher : plusieurs chemins passent par
+	# un matcher nommé (`handle /classic /classic/*` est refusé par Caddy).
+	@classic path /classic /classic/*
+	handle @classic {
 		reverse_proxy classic:8501
 	}
 	handle {
