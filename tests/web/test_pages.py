@@ -1,0 +1,34 @@
+from sourcing_intel_cli.proxies_providers import SCRAPE_MODES
+
+
+def test_home_shows_modes_and_example_links(client):
+	html = client.get("/").text
+	assert "See an example (free)" in html and "Start a search" in html
+	assert f'{SCRAPE_MODES["html"].credits_per_page} credits' in html
+	assert f'{SCRAPE_MODES["api"].credits_per_page} credits' in html
+	assert "~1 min 30 s / page" in html
+	assert html.count('class="chart-data"') == 3
+	assert "depends on mode" in html
+
+
+def test_chart_payload_cannot_close_script_tag(client_with_evil_demo):
+	html = client_with_evil_demo.get("/").text
+	assert "</script><img" not in html
+	assert "<img src=x" not in html
+
+
+def test_no_brand_name_in_pages(client):
+	for path in ("/", "/help"):
+		assert "alibaba" not in client.get(path).text.lower()
+
+
+def test_help_explains_missing_data(client):
+	html = client.get("/help").text
+	assert "No reviews yet" in html and "MOQ unknown" in html and "pieces" in html
+
+
+def test_world_json_is_cacheable(client):
+	r = client.get("/world.json")
+	assert r.status_code == 200
+	assert r.headers["cache-control"] == "public, max-age=86400"
+	assert r.json()["type"] == "FeatureCollection"

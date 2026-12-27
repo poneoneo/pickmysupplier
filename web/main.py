@@ -64,11 +64,11 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 	def health() -> dict:
 		return {"status": "ok"}
 
-	@app.get("/help", response_class=HTMLResponse)
-	def help_page(request: Request) -> HTMLResponse:
-		return render(request, "help.html", nav_active="help")
+	app.include_router(pages_router)
 
 	return app
 
+
+from web.routes.pages import router as pages_router  # noqa: E402  (imports render from this module)
 
 app = create_app()

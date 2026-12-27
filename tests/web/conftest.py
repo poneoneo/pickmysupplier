@@ -48,3 +48,33 @@ def client_a(app):
 @pytest.fixture
 def client_b(app):
 	return _make_client(app)
+
+
+@pytest.fixture(autouse=True)
+def _offline_demo(monkeypatch):
+	"""Never call Groq while building the example dataset; reset the Home chart cache."""
+	from web.routes import pages
+
+	monkeypatch.setattr(
+		"sourcing_intel_cli.ingest.summarize_product_names", lambda names: {n: n for n in names}
+	)
+	pages.demo_charts.cache_clear()
+	yield
+	pages.demo_charts.cache_clear()
+
+
+@pytest.fixture
+def client_with_evil_demo(app, monkeypatch):
+	"""Client whose example dataset has a supplier name that tries to close the script tag."""
+	from web.routes import pages
+
+	real = pages._load_demo_df
+
+	def evil():
+		df = real().copy()
+		df["supplier_name"] = "</script><img src=x onerror=alert(1)>"
+		return df
+
+	monkeypatch.setattr(pages, "_load_demo_df", evil)
+	pages.demo_charts.cache_clear()
+	return _make_client(app)

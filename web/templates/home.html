@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}PickMySupplier · Compare B2B suppliers{% endblock %}
+{% block scripts %}<script src="/static/js/charts.js" defer></script>{% endblock %}
+{% block content %}
+<section class="hero">
+	<h1>Compare hundreds of suppliers in minutes</h1>
+	<p class="lead">Prices, minimum orders, ratings and years of activity side by side, from a B2B marketplace search.</p>
+	<p class="actions">
+		<a class="button primary" href="/classic/scraper">Start a search</a>
+		<a class="button" href="/classic/explore">See an example (free)</a>
+	</p>
+</section>
+
+<section>
+	<h2>How it works</h2>
+	<ol class="steps">
+		<li class="card">
+			<h3>1. Your keywords</h3>
+			<p>Type what you source and add your free ScrapingBee key. <span class="mono">A few seconds.</span></p>
+		</li>
+		<li class="card">
+			<h3>2. We collect the offers</h3>
+			<ul class="plain">
+				{% for m in modes %}
+				<li><strong>{{ m.label }}</strong>: <span class="num">{{ m.duration }} / page · {{ m.credits }} credits</span>, about {{ m.products }} products{% if m.is_default %} (default){% endif %}</li>
+				{% endfor %}
+			</ul>
+			<p class="note">Durations are estimates measured on real searches; they vary with the marketplace.</p>
+		</li>
+		<li class="card">
+			<h3>3. You compare</h3>
+			<p>Sort, filter and chart the results. <span class="mono">Instant.</span></p>
+		</li>
+	</ol>
+</section>
+
+<section>
+	<h2>What we collect</h2>
+	<ul class="fields">
+		<li>Minimum and maximum price</li>
+		<li>Minimum order quantity</li>
+		<li>Units sold</li>
+		<li>Review score and number of reviews</li>
+		<li>Supplier country</li>
+		<li>Years as a supplier</li>
+		<li>Verified supplier badge <em>(depends on mode)</em></li>
+		<li>Certifications <em>(depends on mode)</em></li>
+		<li>Product rating <em>(depends on mode)</em></li>
+		<li>Shipping rating <em>(depends on mode)</em></li>
+		<li>Supplier service rating <em>(depends on mode)</em></li>
+	</ul>
+</section>
+
+<section>
+	<h2>Charts you get</h2>
+	<p class="note">Built from the example dataset. Click one to open the full example.</p>
+	<div class="chart-grid">
+		{% for c in charts %}
+		<a class="card chart-card" href="/classic/explore">
+			<h3>{{ c.caption }}</h3>
+			{% with chart = c %}{% include "_chart.html" %}{% endwith %}
+		</a>
+		{% endfor %}
+	</div>
+</section>
+{% endblock %}

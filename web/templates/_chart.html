@@ -1,0 +1,3 @@
+{# Expects `chart` = web.charts.chart_context(...). tojson escapes < > & ' so the payload cannot close the script tag. #}
+<div class="chart" style="height:{{ chart.height }}px"></div>
+<script type="application/json" class="chart-data">{{ {"option": chart.option, "map_name": chart.map_name} | tojson }}</script>
