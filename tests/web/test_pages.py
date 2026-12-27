@@ -32,3 +32,20 @@ def test_world_json_is_cacheable(client):
 	assert r.status_code == 200
 	assert r.headers["cache-control"] == "public, max-age=86400"
 	assert r.json()["type"] == "FeatureCollection"
+
+
+def test_home_survives_demo_failure(app, monkeypatch):
+	from fastapi.testclient import TestClient
+
+	from web.routes import pages
+
+	def boom():
+		raise RuntimeError("demo build failed")
+
+	monkeypatch.setattr(pages, "_load_demo_df", boom)
+	pages.demo_charts.cache_clear()
+	r = TestClient(app).get("/")
+	assert r.status_code == 200
+	assert "See an example (free)" in r.text
+	assert 'class="chart-data"' not in r.text
+	assert "Charts you get" not in r.text

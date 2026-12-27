@@ -15,7 +15,10 @@ from sourcing_intel_cli.data_coverage import mark_missing_values
 from sourcing_intel_cli.explore_data import load_products_with_suppliers, load_world_geojson
 from sourcing_intel_cli.ingest import ensure_demo_db
 from sourcing_intel_cli.proxies_providers import DEFAULT_SCRAPE_MODE, SCRAPE_MODES
+from loguru import logger
+
 from web.charts import chart_context
+from web.rendering import render
 
 router = APIRouter()
 
@@ -89,17 +92,26 @@ def demo_charts() -> list[dict]:
 	return [{**ctx, "caption": caption} for caption, ctx in charts]
 
 
+def warm_demo_charts() -> list[dict]:
+	"""Build the Home charts, or return an empty list if the example cannot be built.
+
+	:return: chart contexts, empty on failure (the failure is logged)
+	:rtype: list[dict]
+	"""
+	try:
+		return demo_charts()
+	except Exception:  # noqa: BLE001
+		logger.exception("Could not build the Home example charts")
+		return []
+
+
 @router.get("/", response_class=HTMLResponse)
 def home(request: Request) -> HTMLResponse:
-	from web.main import render
-
-	return render(request, "home.html", nav_active="home", modes=mode_summaries(), charts=demo_charts())
+	return render(request, "home.html", nav_active="home", modes=mode_summaries(), charts=warm_demo_charts())
 
 
 @router.get("/help", response_class=HTMLResponse)
 def help_page(request: Request) -> HTMLResponse:
-	from web.main import render
-
 	return render(request, "help.html", nav_active="help", modes=mode_summaries())
 
 

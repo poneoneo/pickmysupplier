@@ -1,39 +1,28 @@
 """FastAPI application factory for the PickMySupplier site."""
 
+import asyncio
 import os
 import secrets
-from pathlib import Path
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from loguru import logger
 from starlette.middleware.sessions import SessionMiddleware
 
-from web.sessions import csrf_token
-
-BASE_DIR = Path(__file__).resolve().parent
-
-templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+from web.rendering import BASE_DIR
+from web.routes.pages import router as pages_router
+from web.routes.pages import warm_demo_charts
 
 
-def render(request: Request, name: str, nav_active: str = "", **context: object) -> HTMLResponse:
-	"""Render a template with the common context (CSRF token, active nav entry).
-
-	:param request: current request
-	:type request: Request
-	:param name: template file name
-	:type name: str
-	:param nav_active: nav entry to highlight
-	:type nav_active: str
-	:param context: extra template variables
-	:type context: object
-	:return: rendered page
-	:rtype: HTMLResponse
-	"""
-	context.update(csrf_token=csrf_token(request), nav_active=nav_active)
-	return templates.TemplateResponse(request, name, context)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+	"""Warm the Home charts at startup; a failure never prevents the app from starting."""
+	try:
+		await asyncio.to_thread(warm_demo_charts)
+	except Exception:  # noqa: BLE001
+		logger.exception("Warming the Home charts failed; Home will retry on first request")
+	yield
 
 
 def create_app(*, secret_key: str | None = None) -> FastAPI:
@@ -49,7 +38,7 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 	if not key:
 		key = secrets.token_hex(32)
 		logger.warning("WEB_SECRET_KEY not set: using a random key, sessions reset on restart")
-	app = FastAPI(title="PickMySupplier", docs_url=None, redoc_url=None, openapi_url=None)
+	app = FastAPI(title="PickMySupplier", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 	app.state.secret_key = key
 	app.add_middleware(
 		SessionMiddleware,
@@ -68,7 +57,5 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 
 	return app
 
-
-from web.routes.pages import router as pages_router  # noqa: E402  (imports render from this module)
 
 app = create_app()
