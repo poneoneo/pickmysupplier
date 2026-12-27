@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_explore_macros.html" import field_error %}
 {% block title %}Explore · PickMySupplier{% endblock %}
-{% block scripts %}<script src="/static/js/charts.js" defer></script><script src="/static/js/explore.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/charts.js') }}" defer></script><script src="{{ static_url('js/explore.js') }}" defer></script>{% endblock %}
 {% block content %}
 <div id="explore">
 <h1>Explore</h1>
