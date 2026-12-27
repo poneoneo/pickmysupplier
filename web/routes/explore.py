@@ -15,10 +15,11 @@ from sourcing_intel_cli.best_picks import (
 	parse_min_rating,
 	parse_quantity,
 )
+from sourcing_intel_cli.chart_builder import country_display_name
 from sourcing_intel_cli.data_coverage import mark_missing_values, unavailable_columns
 from sourcing_intel_cli.explore_data import load_products_with_suppliers
 from sourcing_intel_cli.ingest import DEMO_DB, ensure_demo_db
-from web.datasets_web import EXAMPLE_KEY, list_datasets
+from web.datasets_web import EXAMPLE_KEY, list_datasets, resolve_dataset
 from web.rendering import render
 from web.sessions import session_id
 
@@ -102,7 +103,7 @@ def _offer_view(row: pd.Series, show_verified: bool) -> dict:
 		"price": format_price(row["min_price"], row["max_price"]),
 		"moq": "MOQ unknown" if pd.isna(moq) else f"{int(moq):,}",
 		"rating": format_rating(row["review_score"], row["review_count"]),
-		"country": row["country_name"] if isinstance(row["country_name"], str) else "",
+		"country": country_display_name(row["country_name"]),
 		"years": "" if pd.isna(years) else int(years),
 		"verified": verified,
 	}
@@ -137,23 +138,22 @@ def _query(params: dict[str, str]) -> str:
 	return urlencode({k: v for k, v in params.items() if v not in ("", None)})
 
 
-def _load(sid: str, key: str) -> tuple[dict, pd.DataFrame]:
+def _load(sid: str, key: str) -> pd.DataFrame:
 	"""Resolve and load a dataset of this session, or answer 404.
 
 	:param sid: session id
 	:type sid: str
 	:param key: dataset key
 	:type key: str
-	:return: the session's datasets and the chosen one, missing values marked
-	:rtype: tuple[dict, pd.DataFrame]
+	:return: the chosen dataset, missing values marked
+	:rtype: pd.DataFrame
 	"""
 	if not DEMO_DB.exists():
 		ensure_demo_db()
-	datasets = list_datasets(sid)
-	path = datasets.get(key)
+	path = resolve_dataset(sid, key)
 	if path is None:
 		raise HTTPException(status_code=404, detail="Unknown dataset")
-	return datasets, mark_missing_values(load_products_with_suppliers(path))
+	return mark_missing_values(load_products_with_suppliers(path))
 
 
 @router.get("/explore", response_class=HTMLResponse)
@@ -168,7 +168,7 @@ def explore(
 	dir: str = "asc",
 	sid: str = Depends(session_id),
 ) -> HTMLResponse:
-	datasets, df = _load(sid, dataset)
+	df = _load(sid, dataset)
 	qty, qty_error = parse_quantity(quantity)
 	rating, rating_error = parse_min_rating(min_rating)
 	unavailable = unavailable_columns(df)
@@ -225,7 +225,7 @@ def explore(
 	}
 	if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target", "results") == "results":
 		return render(request, "_explore_results.html", nav_active="explore", oob=True, **context)
-	return render(request, "explore.html", nav_active="explore", datasets=list(datasets), oob=False, **context)
+	return render(request, "explore.html", nav_active="explore", datasets=list(list_datasets(sid)), oob=False, **context)
 
 
 _UNSAFE_FILENAME = re.compile(r"[^\w .()-]")
@@ -246,7 +246,7 @@ def _csv_safe(value: object) -> object:
 
 @router.get("/explore/download")
 def download(dataset: str = EXAMPLE_KEY, sid: str = Depends(session_id)) -> Response:
-	_, df = _load(sid, dataset)
+	df = _load(sid, dataset)
 	df = df.rename(columns={"alibaba_guranteed": "marketplace_guaranteed"})
 	for column in df.columns:
 		if pd.api.types.is_object_dtype(df[column]) or pd.api.types.is_string_dtype(df[column]):

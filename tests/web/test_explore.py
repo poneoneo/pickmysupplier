@@ -116,3 +116,34 @@ def test_list_datasets_collision_and_resolve(tmp_path, monkeypatch):
 	assert resolve_dataset("abc123abc123", "example (your search)") == found["example (your search)"]
 	assert resolve_dataset("abc123abc123", "../x") is None
 	assert resolve_dataset("ffffffffffff", "example (your search)") is None
+
+
+def test_dataset_change_triggers_a_single_request(client):
+	html = client.get("/explore?dataset=example").text
+	assert "change[target.name!='dataset']" in html and "keyup[target.name!='dataset']" in html
+	assert html.count('hx-trigger="change"') == 1  # only the select itself
+
+
+def test_country_column_is_english(client):
+	html = client.get("/explore?dataset=example").text
+	assert "Germany" in html and "allemagne" not in html
+
+
+def test_csv_keeps_stored_country_values(client):
+	assert "allemagne" in client.get("/explore/download?dataset=example").text
+
+
+def test_sort_allow_list_and_desc_with_missing_last(client_with_dataset):
+	assert client_with_dataset.get("/explore?dataset=mine&sort=__import__").status_code == 200
+	assert client_with_dataset.get("/explore?dataset=mine&sort=product_name;drop").status_code == 200
+	html = client_with_dataset.get("/explore?dataset=mine&sort=moq&dir=desc&show_unknown_moq=1").text
+	rows = html.split("<tbody>")[1]
+	assert rows.index(">50<") < rows.index("MOQ unknown")
+
+
+def test_csv_neutralises_formulas(client_with_dataset):
+	db = next((Path("sessions") / _sid(client_with_dataset) / "db").glob("*.sqlite"))
+	with sqlite3.connect(db) as con:
+		con.execute("UPDATE Supplier SET name = '=HYPERLINK(' || id || ')'")
+	text = client_with_dataset.get("/explore/download?dataset=mine").text
+	assert "'=HYPERLINK(" in text and ",=HYPERLINK" not in text

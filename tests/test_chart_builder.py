@@ -511,3 +511,12 @@ class TestChartDataTable:
 		df = pd.DataFrame({"min_price": [1.0, 2.0]})
 		assert chart_data_table(df, "bar") is None
 		assert chart_data_table(pd.DataFrame(), "map") is None
+
+
+def test_country_display_name():
+	from sourcing_intel_cli.chart_builder import country_display_name
+
+	assert country_display_name("chine") == "China"
+	assert country_display_name(" Allemagne ") == "Germany"
+	assert country_display_name("hong-kong") == "Hong-kong"
+	assert country_display_name(None) == "—" and country_display_name("") == "—"

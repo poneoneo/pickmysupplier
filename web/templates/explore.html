@@ -5,7 +5,7 @@
 <div id="explore">
 <h1>Explore</h1>
 
-<form class="explore-form" action="/explore" method="get" hx-get="/explore" hx-trigger="change, keyup changed delay:400ms" hx-target="#results" hx-push-url="true" hx-include="#explore-state">
+<form class="explore-form" action="/explore" method="get" hx-get="/explore" hx-trigger="change[target.name!='dataset'], keyup[target.name!='dataset'] changed delay:400ms" hx-target="#results" hx-push-url="true" hx-include="#explore-state">
 	<label class="field">Dataset
 		<select name="dataset" hx-get="/explore" hx-trigger="change" hx-target="#explore" hx-select="#explore" hx-swap="outerHTML" hx-push-url="true" hx-include="none">
 			{% for key in datasets %}

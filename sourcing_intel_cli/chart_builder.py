@@ -126,6 +126,23 @@ _FRENCH_TO_ENGLISH_COUNTRY = {
 }
 
 
+def country_display_name(name: str | None) -> str:
+	"""English display name for a stored (French, lowercase) country name.
+
+	Display only: stored values and the data used by filters never change.
+
+	:param name: stored country name
+	:type name: str | None
+	:return: English name; the original with its first letter capitalised if
+		unknown; ``—`` if empty or missing
+	:rtype: str
+	"""
+	text = str(name).strip() if isinstance(name, str) else ""
+	if not text:
+		return "—"
+	return _FRENCH_TO_ENGLISH_COUNTRY.get(text.lower()) or text[:1].upper() + text[1:]
+
+
 def _sanitize_for_json(values: list) -> list:
 	"""Replace NaN with None so `render_echarts_html` can safely `json.dumps` the option.
 
