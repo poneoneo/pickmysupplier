@@ -222,8 +222,48 @@ def test_page_without_products_stops_with_no_products(managers, tmp_path):
 	requested: list = []
 	jm = managers(scraper=_empty_scraper(requested), sessions_root=tmp_path)
 	job = _run(jm, jm.start(S1, "nothing", "html", 3, KEY))
-	assert job.state == "no_products" and job.pages_done == 1 and job.products == 0
+	assert job.state == "no_products" and job.pages_done == 0 and job.products == 0
 	assert requested == [1]
+
+
+def test_first_delivered_page_empty_stops_even_after_a_skipped_page_1(managers, tmp_path):
+	"""Page 1 failed at HTTP level (skipped, no callback): an empty page 2 must still stop the scrape."""
+	requested: list = []
+
+	def scraper(*, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+		for n in range(2, page_results + 1):
+			requested.append(n)
+			on_page(n, EMPTY_PAGE)
+
+	jm = managers(scraper=scraper, sessions_root=tmp_path)
+	job = _run(jm, jm.start(S1, "nothing", "html", 5, KEY))
+	assert job.state == "no_products" and job.pages_done == 0 and job.products == 0
+	assert requested == [2]
+
+
+def test_later_empty_page_does_not_stop_the_scrape(managers, tmp_path):
+	def scraper(*, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+		on_page(1, _page(1))
+		on_page(2, EMPTY_PAGE)
+		on_page(3, _page(3))
+
+	jm = managers(scraper=scraper, sessions_root=tmp_path)
+	job = _run(jm, jm.start(S1, "earbuds", "html", 3, KEY))
+	assert job.state == "done" and job.pages_done == 3 and job.products == 6
+
+
+def test_request_timeout_ends_failed_and_frees_the_slot(managers, tmp_path):
+	from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+	jm = managers(
+		max_workers=1,
+		scraper=_fake_scraper(pages=1, raise_exc=PlaywrightTimeoutError("Timeout 240000ms exceeded")),
+		sessions_root=tmp_path,
+	)
+	job = _run(jm, jm.start(S1, "earbuds", "html", 2, KEY))
+	assert job.state == "failed" and job.pages_done == 1
+	assert len(load_products_with_suppliers(job.db_path)) == 3
+	assert jm.start(S2, "other", "html", 1, KEY).state == "running"
 
 
 def test_scrape_with_no_page_at_all_is_no_products(managers, tmp_path):

@@ -62,7 +62,7 @@ class ServerBusy(RuntimeError):
 
 
 class _NoProducts(Exception):
-	"""Raised from the page callback to stop a scrape whose first page has no product."""
+	"""Raised from the page callback to stop a scrape whose first delivered page has no product."""
 
 
 @dataclass
@@ -87,7 +87,8 @@ class Job:
 	:type started_at: float
 	:param state: current state
 	:type state: JobState
-	:param pages_done: last page ingested (1-based), 0 before the first
+	:param pages_done: last page ingested (1-based), 0 before the first one
+		with products (an empty first page stops the job as ``no_products``)
 	:type pages_done: int
 	:param products: products kept so far (after quality checks)
 	:type products: int
@@ -297,9 +298,13 @@ class JobManager:
 		def on_page(page_number: int, content: str) -> None:
 			result = ingest_page(content, page_number, pages_dir, db_name, report_path)
 			with self._lock:
-				job.pages_done = page_number
-				job.products += result.products
-				no_products = page_number == 1 and job.products == 0
+				# First page actually delivered, not page 1: a page skipped for
+				# an HTTP error never reaches this callback, and every further
+				# page costs the visitor credits.
+				no_products = job.pages_done == 0 and result.products == 0
+				if not no_products:
+					job.pages_done = page_number
+					job.products += result.products
 			if no_products:
 				raise _NoProducts
 

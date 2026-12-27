@@ -387,3 +387,37 @@ class TestSyncScraperWriting:
 		)
 		assert seen == [1]
 		assert writes == []
+
+
+class _TimeoutStubAPIRequest:
+	"""Records the timeout it was given, then fails like a hung Playwright request."""
+
+	def __init__(self):
+		self.timeouts = []
+
+	def get(self, url, params=None, timeout=None):
+		from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+		self.timeouts.append(timeout)
+		raise PlaywrightTimeoutError("Request timed out")
+
+
+class TestRequestTimeout:
+	def test_request_has_a_finite_timeout(self):
+		stub = _StubAPIRequest(_StubResponse(200))
+		stub.get = lambda url, params=None, timeout=None: setattr(stub, "timeout", timeout) or stub._response
+		_fetch_via_scrapingbee(stub, "https://endpoint.example", "my-key", "https://target.example")
+		assert proxies_providers.REQUEST_TIMEOUT_SECONDS == 240
+		assert stub.timeout == proxies_providers.REQUEST_TIMEOUT_SECONDS * 1000
+
+	def test_timeout_stops_the_collection_with_an_error(self):
+		from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+		stub = _TimeoutStubAPIRequest()
+		seen = []
+		with pytest.raises(PlaywrightTimeoutError):
+			_collect_html_pages(
+				stub, "https://endpoint.example", "my-key", "earbuds", 3, _NoOpProgress(), task=None,
+				on_page=lambda n, h: seen.append(n),
+			)
+		assert stub.timeouts == [proxies_providers.REQUEST_TIMEOUT_SECONDS * 1000] and seen == []

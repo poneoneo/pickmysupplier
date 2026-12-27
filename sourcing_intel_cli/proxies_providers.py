@@ -27,6 +27,12 @@ from .proxies_utils import results_page_urls, urls_pusher
 # `utils_scrapping.get_product_price` isn't guaranteed to parse.
 TARGET_COUNTRY = "us"
 
+# Upper bound for one ScrapingBee request. Stealth + JS results pages were
+# measured up to ~142 s; without a limit (Playwright's `timeout=0`) a hung
+# request held one of the site's few scrape slots until a restart. A timeout
+# raises Playwright's TimeoutError, which ends the scrape as a normal failure.
+REQUEST_TIMEOUT_SECONDS = 240
+
 
 def _resolve_scrapingbee_key(visitor_key: str | None, fallback_key: str) -> str:
 	"""Pick which ScrapingBee API key to use for a scrape.
@@ -219,7 +225,7 @@ def _fetch_via_scrapingbee(api_request, endpoint: str, api_key: str, url: str, m
 			**SCRAPE_MODES[mode].proxy_params,
 			"country_code": TARGET_COUNTRY,
 		},
-		timeout=0,
+		timeout=REQUEST_TIMEOUT_SECONDS * 1000,  # Playwright counts milliseconds
 	)
 	if response.status == 429:
 		raise ScrapingBeeKeyError(
