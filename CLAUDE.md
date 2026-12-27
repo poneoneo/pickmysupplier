@@ -30,19 +30,23 @@ toujours le même type de site (marketplace B2B), mais :
 ## Ce que fait le projet
 
 Pipeline de sourcing B2B : scrape une marketplace de produits/fournisseurs,
-valide les données, les stocke, puis permet de les explorer via une
-**application Streamlit unique** (`app.py`) — recherche en langage naturel +
-graphiques. Il n'y a plus de CLI ni de serveur MCP (retirés volontairement
-pour réduire l'ambition/complexité — voir section Historique des décisions).
+valide les données, les stocke, puis permet de les explorer via un
+**site FastAPI + Jinja2 + HTMX** (package `web/`) — recherche en langage
+naturel + graphiques. Il n'y a plus de CLI ni de serveur MCP (retirés
+volontairement pour réduire l'ambition/complexité — voir section Historique
+des décisions). Streamlit a lui aussi été retiré (2026-12-27) : `app.py`
+ne sert plus que de page « le site a déménagé » pour l'ancienne adresse
+Streamlit Cloud.
 
-L'app est multi-pages via `st.navigation` : **Accueil** (pitch + bannière de
-quota), **Explorer** (sélecteur de jeu de données + recherche en langage
-naturel + graphiques), **Scraper** (scraping en direct + jeu de démo —
-la clé ScrapingBee personnelle du visiteur est **obligatoire** pour
-scraper, pas de clé partagée sur le site : voir Historique des décisions,
-2026-09-06), **Aide** (guide d'onboarding : où trouver une clé ScrapingBee
-gratuite, comment les données sont organisées, mode d'emploi).
-Thème sombre (`.streamlit/config.toml`).
+Le site a 4 pages (`web/routes/`, templates dans `web/templates/`, site en
+anglais) : **Home** (pitch), **Explore** (sélecteur de jeu de données +
+recherche en langage naturel + graphiques), **Search** (scraping en direct
+page par page, relevé en arrière-plan, repli sur l'autre mode — la clé
+ScrapingBee personnelle du visiteur est **obligatoire**, gardée en mémoire
+serveur seulement, pas de clé partagée : voir Historique des décisions,
+2026-09-06), **Help** (guide d'onboarding : où trouver une clé ScrapingBee
+gratuite, comment les données sont organisées, mode d'emploi). Thème clair
+(Inter, accent `#0f766e`).
 
 ## Stack technique
 
@@ -63,7 +67,7 @@ Thème sombre (`.streamlit/config.toml`).
   été retiré, voir Historique des décisions)
 - **Validation des données** : module maison déterministe (pas de LLM),
   voir section dédiée ci-dessous
-- **Interface** : Streamlit (`app.py`) — remplace l'ancien CLI Typer/Click
+- **Interface** : FastAPI + Jinja2 + HTMX (`web/main.py`, lancé par Uvicorn) — remplace l'ancien CLI Typer/Click puis l'app Streamlit ; `app.py` (Streamlit) = page « déménagé » seulement
 - **Recherche en langage naturel** : appel direct à l'API Groq
   (`sourcing_intel_cli/nl_search.py`), **pas** de génération/exécution de
   code arbitraire. Historique : utilisait `datahorse` (qui fait exactement
@@ -82,7 +86,7 @@ Thème sombre (`.streamlit/config.toml`).
   dans le prompt, sinon un filtre sur `country_name` devine `"China"` alors
   que les données stockent `"chine"` (minuscule, français — voir
   `utils_scrapping.country_name`), et retourne silencieusement zéro ligne.
-- **Visualisation** : ECharts, thème sombre — `chart_builder.py` construit
+- **Visualisation** : ECharts — `chart_builder.py` construit
   les dicts d'`option` ECharts (histogramme/barres/boîte à
   moustaches/nuage de points/carte) au lieu de `plotly.express` (retiré).
   `render_echarts_html()` (`chart_builder.py`) rend ces dicts en HTML brut
@@ -102,10 +106,15 @@ Thème sombre (`.streamlit/config.toml`).
 
 ```
 sourcing_intel_cli_project/
-├── app.py                          # Point d'entrée unique (Streamlit)
+├── app.py                          # Page « le site a déménagé » (Streamlit Cloud seulement)
+├── Dockerfile / deploy/            # Image + Caddy + docker-compose (un seul service `web`)
 ├── requirements.txt
+├── web/                            # Site FastAPI + Jinja2 + HTMX (point d'entrée : web/main.py)
+│   ├── routes/                     #   pages.py (Home/Help), explore.py, nl.py, search.py, credits.py
+│   ├── templates/ static/          #   Jinja2 + assets versionnés (cache busting)
+│   └── jobs.py keys.py sessions.py rate_limit.py charts.py ...  # relevés en arrière-plan, clé en mémoire, sessions
 └── sourcing_intel_cli/
-    ├── __init__.py                  # Charge .env (ou st.secrets en repli) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
+    ├── __init__.py                  # Charge .env (ou st.secrets en repli, utile pour app.py sur Streamlit Cloud) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
     ├── nl_search.py                    # build_query_spec() (Groq, JSON mode) + apply_query_spec()
     │                                     (exécution pandas déterministe) + build_value_hints()
     ├── chart_builder.py                  # suggest_chart_type() + build_chart() : sélection de
@@ -133,9 +142,11 @@ sourcing_intel_cli_project/
     └── pays_data.json                         # Table de correspondance code pays -> nom complet
 ```
 
-**Important** : `app.py` importe `from sourcing_intel_cli.xxx import ...` —
-il doit donc rester au même niveau que le dossier `sourcing_intel_cli/`, pas
-dedans. Lancer avec `streamlit run app.py` depuis la racine du projet.
+**Important** : `web/` importe `from sourcing_intel_cli.xxx import ...` —
+il doit rester au même niveau que `sourcing_intel_cli/`. Lancer avec
+`python -m uvicorn web.main:app --port 8000` depuis la racine du projet.
+Le code web résout templates/statiques relativement à `Path(__file__)`,
+jamais au CWD.
 
 ## Modèle de données
 
@@ -196,7 +207,7 @@ pour le détail.
    insèrent les lignes propres dans
    `sessions/<session_id>/db/sourcing_intel_<slug>.sqlite`, avec rollback +
    skip sur `IntegrityError` (doublon)
-5. `app.py` lit la base en lecture seule (`pandas.read_sql_query`, jamais
+5. `web/` lit la base en lecture seule (`pandas.read_sql_query`, jamais
    d'écriture depuis cette voie) pour les graphiques fixes et la recherche
    en langage naturel (`nl_search.build_query_spec`/`apply_query_spec`,
    graphique choisi par `chart_builder.build_chart`)
@@ -449,6 +460,32 @@ le numéro, relancer `python -m pytest`, puis commit.
   produit), l'app arrête à la page 1, explique, et propose un bouton
   « Retry with <autre mode> » ; si les deux ont échoué dans la session,
   elle ne propose plus rien et renvoie vers la démo.
+
+- **Sortie de Streamlit le 2026-12-27** — l'interface Streamlit
+  (`app.py`, ~980 lignes, `st.navigation`) a été remplacée par un site
+  FastAPI + Jinja2 + HTMX dans `web/`, migré page par page en PR :
+  #43 (socle + Home/Help/Explore ; Streamlit sert d'abord sous `/classic`
+  derrière Caddy) + #44 (correctif du matcher Caddy : `handle` n'accepte
+  qu'un seul chemin, il faut un matcher nommé), #45, #46 (cache busting
+  des fichiers statiques), puis la page Search et cette PR (retrait du
+  service `classic`, `/classic` et `/classic/*` redirigés vers `/` par
+  Caddy, `EXPOSE 8000` + `HEALTHCHECK` sur `/health`, doc à jour). La
+  logique métier de `sourcing_intel_cli/` est restée la même.
+  **`app.py` n'est pas supprimé** : l'ancienne adresse
+  `pickmysupplier.streamlit.app` (sur le CV de l'utilisateur) exécute
+  encore le `app.py` de `main` sur Streamlit Cloud, qui lit le
+  `requirements.txt` racine. `app.py` se réduit donc à `_render_moved_page`
+  (piloté par `MOVED_TO_URL`, `site_move.py`, repli sur
+  `https://pickmysupplier.com`), et `streamlit==1.61.1` reste épinglé
+  (avec `starlette==1.3.1` partagé). `.streamlit/config.toml` ne garde que
+  `showErrorDetails` (le thème sombre n'a plus d'objet). Les replis
+  `st.secrets` de `sourcing_intel_cli/__init__.py` restent (import protégé,
+  Streamlit Cloud n'a pas de `.env`) ; `web/` n'importe jamais streamlit
+  (testé). **Leçons** : (1) valider le Caddyfile avec le vrai binaire
+  `caddy` (`caddy validate`) avant de merger, un test de texte ne détecte
+  pas une syntaxe refusée ; (2) versionner les fichiers statiques
+  (`?v=<hash>`) sinon les navigateurs gardent l'ancien CSS/JS après un
+  déploiement.
 
 ## Prochaines étapes possibles (non commencées)
 

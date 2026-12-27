@@ -9,7 +9,7 @@
 [![codecov](https://codecov.io/gh/poneoneo/pickmysupplier/branch/main/graph/badge.svg)](https://codecov.io/gh/poneoneo/pickmysupplier)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
-![Streamlit](https://img.shields.io/badge/streamlit-1.36%2B-FF4B4B?logo=streamlit&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-HTMX-009688?logo=fastapi&logoColor=white)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/poneoneo)
 
 </div>
@@ -32,7 +32,7 @@
 - [Using the app](#using-the-app)
   - [🏠 Home](#-home)
   - [🔍 Explore](#-explore)
-  - [🕷️ Scraper](#️-scraper)
+  - [🕷️ Search](#️-search)
   - [❓ Help](#-help)
 - [Data quality agent](#data-quality-agent)
 - [Development](#development)
@@ -45,7 +45,7 @@
 
 ## About
 
-**PickMySupplier** is a Streamlit app that scrapes a B2B marketplace
+**PickMySupplier** is a web app (FastAPI + Jinja2 + HTMX) that scrapes a B2B marketplace
 (products + suppliers), validates each row with a deterministic quality
 agent, stores it in a SQLite database, then lets you explore it through
 **natural-language search** and **charts** — like a buyer comparing
@@ -56,7 +56,7 @@ This project is the direct heir of [`Alibaba-CLI-Scraper`](https://github.com/po
 ![GitHub Repo stars](https://img.shields.io/github/stars/poneoneo/Alibaba-CLI-Scraper?style=flat&label=%E2%98%85)),
 rethought and improved on several fronts:
 
-- a **single Streamlit interface** replaces the old CLI (Typer/Click)
+- a **single web interface** replaces the old CLI (Typer/Click)
   + MCP server + TUI trio — simpler to maintain, faster to pick up;
 - natural-language search no longer runs code generated on the fly
   by an LLM (`datahorse`/`df.chat()`) — it produces a small structured
@@ -64,8 +64,8 @@ rethought and improved on several fronts:
   deterministically and with no risk of arbitrary execution;
 - a **deterministic data quality agent** validates every row
   before insertion (no judgment left to an LLM);
-- charts moved from Plotly to **ECharts**, with a consistent dark
-  theme across the whole app;
+- charts moved from Plotly to **ECharts**, rendered by a light,
+  consistent site design;
 - falls back to a demo dataset if live scraping breaks.
 
 More improvements are planned (see [Project status](#project-status)).
@@ -150,7 +150,7 @@ for the full rationale.
 3. scrape_from_disk.py    → re-reads the HTML, extracts the embedded JSON → SupplierDict/ProductDict
 4. data_quality.py        → validates each row (rejects the faulty row, keeps the rest)
 5. engine_and_database.py → inserts the clean rows (sessions/<session_id>/db/sourcing_intel_<slug>.sqlite, rollback + skip on duplicate)
-6. app.py                 → read-only access for charts and NL search
+6. web/                   → read-only access for charts and NL search
 ```
 
 ## Prerequisites
@@ -168,8 +168,10 @@ for the full rationale.
 git clone https://github.com/poneoneo/pickmysupplier.git
 cd pickmysupplier
 pip install -r requirements.txt
-streamlit run app.py
+python -m uvicorn web.main:app --port 8000
 ```
+
+Then open <http://localhost:8000>.
 
 The app isn't distributed as a package (no PyPI/pipx) — it's a
 portfolio project meant to run locally, not a tool to install
@@ -185,14 +187,14 @@ GROQ_API_KEY=
 LOGURU_LEVEL=CRITICAL
 ```
 
-On a hosting platform without a `.env` file (e.g. Streamlit Community
-Cloud), both API keys can also be provided through the platform's own
-secrets (`st.secrets`).
+On a hosting platform without a `.env` file, both API keys can also be
+provided through the platform's own environment settings. The server
+also reads `WEB_SECRET_KEY` (signs session cookies) and `WEB_HTTPS_ONLY`
+(see [`deploy/.env.example`](deploy/.env.example)).
 
 ## Using the app
 
-The app is multi-page via `st.navigation` — four pages accessible from
-the sidebar.
+The site has four pages, reachable from the top navigation.
 
 ### 🏠 Home
 
@@ -214,7 +216,7 @@ two tabs:
 - **Charts** — price distribution, top 10 suppliers by service
   score, price spread by supplier country.
 
-### 🕷️ Scraper
+### 🕷️ Search
 
 Launches a live scrape (keywords + number of pages) via ScrapingBee,
 with an optional field to use your own key.
@@ -283,7 +285,8 @@ of this README).
 [pickmysupplier.com](https://pickmysupplier.com), on an always-on VPS
 (Docker + Caddy, auto-deployed after every green CI run on `main` — see
 [`deploy/README.md`](deploy/README.md)). The former
-`pickmysupplier.streamlit.app` address now points visitors there.
+`pickmysupplier.streamlit.app` address now shows a "site has moved" page
+(`app.py`) pointing visitors there.
 
 **Got an idea to make this more useful?** Open an
 [issue](https://github.com/poneoneo/pickmysupplier/issues/new) to
