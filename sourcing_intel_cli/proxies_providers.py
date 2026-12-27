@@ -12,6 +12,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 from loguru import logger
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 from rich import print as rprint
 from rich.progress import Progress, SpinnerColumn
@@ -30,7 +32,8 @@ TARGET_COUNTRY = "us"
 # Upper bound for one ScrapingBee request. Stealth + JS results pages were
 # measured up to ~142 s; without a limit (Playwright's `timeout=0`) a hung
 # request held one of the site's few scrape slots until a restart. A timeout
-# raises Playwright's TimeoutError, which ends the scrape as a normal failure.
+# raises `ScrapeRequestError` (timed_out=True), which ends the scrape as a
+# normal failure.
 REQUEST_TIMEOUT_SECONDS = 240
 
 
@@ -68,6 +71,25 @@ class ScrapingBeeKeyError(RuntimeError):
 	def __init__(self, message: str, reason: str):
 		super().__init__(message)
 		self.reason = reason
+
+
+class ScrapeRequestError(RuntimeError):
+	"""Raised when a ScrapingBee request fails at network level (timeout, reset, ...).
+
+	Replaces Playwright's own error, whose message quotes the request URL —
+	and so the visitor's `api_key` query parameter. Its message only names
+	the error type, and it is raised with no `__cause__` nor `__context__`,
+	so no log line or traceback can carry the key.
+
+	:param error_name: Class name of the original Playwright error.
+	:type error_name: str
+	:param timed_out: Whether the request hit `REQUEST_TIMEOUT_SECONDS`.
+	:type timed_out: bool
+	"""
+
+	def __init__(self, error_name: str, timed_out: bool = False):
+		super().__init__(f"ScrapingBee request failed ({error_name})")
+		self.timed_out = timed_out
 
 
 # Called with (1-based page number, raw page content) as soon as a page arrives.
@@ -215,18 +237,29 @@ def _fetch_via_scrapingbee(api_request, endpoint: str, api_key: str, url: str, m
 	:raises ScrapingBeeKeyError: If ScrapingBee reports HTTP 429 or a 401
 		whose body says the monthly limit is reached (`reason="quota"`), or
 		any other HTTP 401 (`reason="invalid"`).
+	:raises ScrapeRequestError: If the request itself fails (timeout after
+		`REQUEST_TIMEOUT_SECONDS`, connection error), without the key.
 	:return: The response object (`.ok`, `.status`, `.text()`).
 	"""
-	response = api_request.get(
-		endpoint,
-		params={
-			"api_key": api_key,
-			"url": url,
-			**SCRAPE_MODES[mode].proxy_params,
-			"country_code": TARGET_COUNTRY,
-		},
-		timeout=REQUEST_TIMEOUT_SECONDS * 1000,  # Playwright counts milliseconds
-	)
+	failure: tuple[str, bool] | None = None
+	try:
+		response = api_request.get(
+			endpoint,
+			params={
+				"api_key": api_key,
+				"url": url,
+				**SCRAPE_MODES[mode].proxy_params,
+				"country_code": TARGET_COUNTRY,
+			},
+			timeout=REQUEST_TIMEOUT_SECONDS * 1000,  # Playwright counts milliseconds
+		)
+	except PlaywrightError as e:
+		# Keep only the error's type: its message quotes the URL, key included.
+		failure = (type(e).__name__, isinstance(e, PlaywrightTimeoutError))
+	if failure is not None:
+		# Raised outside the `except` block so the original error isn't
+		# attached as `__context__` (which `from None` would only hide).
+		raise ScrapeRequestError(failure[0], timed_out=failure[1])
 	if response.status == 429:
 		raise ScrapingBeeKeyError(
 			"The ScrapingBee key has run out of credits (HTTP 429).", reason="quota"

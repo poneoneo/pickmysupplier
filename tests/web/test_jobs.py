@@ -253,11 +253,11 @@ def test_later_empty_page_does_not_stop_the_scrape(managers, tmp_path):
 
 
 def test_request_timeout_ends_failed_and_frees_the_slot(managers, tmp_path):
-	from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+	from sourcing_intel_cli.proxies_providers import ScrapeRequestError
 
 	jm = managers(
 		max_workers=1,
-		scraper=_fake_scraper(pages=1, raise_exc=PlaywrightTimeoutError("Timeout 240000ms exceeded")),
+		scraper=_fake_scraper(pages=1, raise_exc=ScrapeRequestError("TimeoutError", timed_out=True)),
 		sessions_root=tmp_path,
 	)
 	job = _run(jm, jm.start(S1, "earbuds", "html", 2, KEY))

@@ -389,17 +389,26 @@ class TestSyncScraperWriting:
 		assert writes == []
 
 
-class _TimeoutStubAPIRequest:
-	"""Records the timeout it was given, then fails like a hung Playwright request."""
+class _FailingStubAPIRequest:
+	"""Records the timeout it was given, then raises a Playwright error quoting the request URL."""
 
-	def __init__(self):
+	def __init__(self, error_class_name: str = "TimeoutError", message: str = "Request timed out"):
 		self.timeouts = []
+		self._error_class_name = error_class_name
+		self._message = message
 
 	def get(self, url, params=None, timeout=None):
-		from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+		import playwright.sync_api as pw
 
 		self.timeouts.append(timeout)
-		raise PlaywrightTimeoutError("Request timed out")
+		raise getattr(pw, self._error_class_name)(self._message)
+
+
+_LEAKY_MESSAGE = (
+	"Request context disposed / net::ERR_TIMED_OUT\n"
+	"=== logs ===\n"
+	"-> GET https://app.scrapingbee.com/api/v1/?api_key=SECRETKEY987654321&url=https%3A%2F%2Ftarget"
+)
 
 
 class TestRequestTimeout:
@@ -410,14 +419,38 @@ class TestRequestTimeout:
 		assert proxies_providers.REQUEST_TIMEOUT_SECONDS == 240
 		assert stub.timeout == proxies_providers.REQUEST_TIMEOUT_SECONDS * 1000
 
-	def test_timeout_stops_the_collection_with_an_error(self):
-		from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-
-		stub = _TimeoutStubAPIRequest()
+	def test_timeout_stops_the_collection_with_a_sanitized_error(self):
+		stub = _FailingStubAPIRequest("TimeoutError")
 		seen = []
-		with pytest.raises(PlaywrightTimeoutError):
+		with pytest.raises(proxies_providers.ScrapeRequestError) as caught:
 			_collect_html_pages(
 				stub, "https://endpoint.example", "my-key", "earbuds", 3, _NoOpProgress(), task=None,
 				on_page=lambda n, h: seen.append(n),
 			)
+		assert caught.value.timed_out is True
+		assert str(caught.value) == "ScrapingBee request failed (TimeoutError)"
 		assert stub.timeouts == [proxies_providers.REQUEST_TIMEOUT_SECONDS * 1000] and seen == []
+
+	def test_other_playwright_error_is_not_a_timeout(self):
+		stub = _FailingStubAPIRequest("Error", "net::ERR_CONNECTION_RESET")
+		with pytest.raises(proxies_providers.ScrapeRequestError) as caught:
+			_fetch_via_scrapingbee(stub, "https://endpoint.example", "my-key", "https://target.example")
+		assert caught.value.timed_out is False
+		assert str(caught.value) == "ScrapingBee request failed (Error)"
+
+	def test_scrape_request_error_is_a_runtime_error(self):
+		assert issubclass(proxies_providers.ScrapeRequestError, RuntimeError)
+
+	@pytest.mark.parametrize("error_class_name", ["TimeoutError", "Error"])
+	def test_playwright_error_quoting_the_key_never_leaks_it(self, error_class_name):
+		import traceback
+
+		key = "SECRETKEY987654321"
+		stub = _FailingStubAPIRequest(error_class_name, _LEAKY_MESSAGE)
+		with pytest.raises(proxies_providers.ScrapeRequestError) as caught:
+			_fetch_via_scrapingbee(stub, "https://endpoint.example", key, "https://target.example")
+		err = caught.value
+		assert err.__context__ is None and err.__cause__ is None
+		for text in (str(err), repr(err), repr(err.__context__), repr(err.__cause__), repr(err.args)):
+			assert key not in text
+		assert key not in "".join(traceback.format_exception(err))
