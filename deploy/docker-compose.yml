@@ -1,9 +1,12 @@
-# Lancé sur le VPS par deploy/deploy.sh :
-#   docker compose -f deploy/docker-compose.yml up -d --build --wait
+# Lancé sur le VPS par deploy/deploy.sh, en trois temps (bascule sans coupure) :
+#   1. up -d --build --wait         (démarre les nouveaux services ; Caddy attend qu'ils soient sains)
+#   2. caddy reload                 (Caddy pointe vers les nouveaux services)
+#   3. up -d --remove-orphans       (retire les anciens conteneurs, ex. `app`)
 # Variables lues dans deploy/.env (non committé, voir deploy/.env.example).
 
 services:
-  app:
+  # Un seul build, une seule image : `web` la construit, `classic` la réutilise.
+  web:
     build:
       context: ..
     image: pickmysupplier:latest
@@ -14,13 +17,57 @@ services:
       - logs:/app/logs
     # Pas de port publié : seul Caddy est joignable depuis Internet.
     expose:
+      - "8000"
+    # La commande par défaut de l'image est Uvicorn (voir Dockerfile).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # Ancienne interface Streamlit, servie sous /classic.
+  classic:
+    image: pickmysupplier:latest
+    # Image construite par `web` : ne jamais tenter de la télécharger.
+    pull_policy: never
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - web
+    volumes:
+      - sessions:/app/sessions
+      - logs:/app/logs
+    expose:
       - "8501"
+    command:
+      - python
+      - -m
+      - streamlit
+      - run
+      - app.py
+      - --server.port=8501
+      - --server.address=0.0.0.0
+      - --server.headless=true
+      - --server.baseUrlPath=classic
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/classic/_stcore/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 
   caddy:
     image: caddy:2.10.2-alpine
     restart: unless-stopped
+    # Long format : Caddy n'est recréé (avec le nouveau Caddyfile) qu'une fois
+    # web et classic en bonne santé. Si ce n'est jamais le cas, `up` échoue
+    # avant de toucher à Caddy, et l'ancien Caddy continue de servir.
     depends_on:
-      - app
+      web:
+        condition: service_healthy
+      classic:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"

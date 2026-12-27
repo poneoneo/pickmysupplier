@@ -16,3 +16,6 @@ screenshots/
 graphify-out/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# Brainstorming mockups (local only)
+.superpowers/

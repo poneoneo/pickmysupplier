@@ -1,4 +1,4 @@
-# Image de l'app Streamlit pour l'hébergement sur VPS (voir deploy/README.md).
+# Image unique (site FastAPI + app Streamlit « classic ») pour l'hébergement sur VPS (voir deploy/README.md).
 #
 # Version de Python épinglée exactement, comme les dépendances de
 # requirements.txt (voir CLAUDE.md, "Historique des décisions",
@@ -35,10 +35,14 @@ COPY --chown=app:app . .
 RUN chown app:app /app && mkdir -p sessions logs && chown app:app sessions logs
 
 USER app
-EXPOSE 8501
+EXPOSE 8501 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-	CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=4)" || exit 1
+# Pas de contrôle de santé ici : l'image sert deux services (web et classic) qui
+# n'ont pas le même port ni la même URL de santé, définis dans
+# deploy/docker-compose.yml.
 
-CMD ["python", "-m", "streamlit", "run", "app.py", \
-	"--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
+# Commande par défaut : le nouveau site. Le service « classic » (Streamlit)
+# la remplace dans docker-compose.yml. Un seul worker : les sessions
+# visiteur vivent en mémoire du processus.
+CMD ["python", "-m", "uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8000", \
+	"--proxy-headers", "--forwarded-allow-ips=*"]

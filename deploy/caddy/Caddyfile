@@ -2,7 +2,15 @@
 # pour $DOMAIN, et relaie les websockets de Streamlit sans configuration.
 {$DOMAIN} {
 	encode zstd gzip
-	reverse_proxy app:8501
+
+	# Streamlit (ancienne interface) vit sous /classic ; tout le reste est
+	# servi par le nouveau site FastAPI. L'ordre compte : /classic d'abord.
+	handle /classic /classic/* {
+		reverse_proxy classic:8501
+	}
+	handle {
+		reverse_proxy web:8000
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000"

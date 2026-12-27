@@ -53,6 +53,7 @@ from sourcing_intel_cli.datasets import (
 	safe_child,
 	slugify,
 )
+from sourcing_intel_cli import explore_data
 from sourcing_intel_cli.demo_data import generate_demo_data
 from sourcing_intel_cli.engine_and_database import (
 	add_products_to_db,
@@ -101,78 +102,20 @@ def _get_session_id() -> str:
 # ---------------------------------------------------------------------------
 
 
-@st.cache_data
-def load_products_with_suppliers(db_path: Path) -> pd.DataFrame:
-	"""Read products joined with suppliers from the given SQLite DB.
-
-	Read-only: a plain SELECT via pandas, never a write path. This is what
-	backs both the charts and the natural-language search — the same
-	structural guarantee the old CSV-only ai-agent had (no direct DB access
-	from a natural-language query), just without the extra CSV export step.
-
-	Cached by `db_path` — `page_explorer()` calls this on every rerun
-	(every widget interaction on the page, not just on dataset switch), so
-	without caching a single search's whole table gets re-read from disk on
-	every keystroke in the NL search box. `_validate_and_insert` calls
-	`st.cache_data.clear()` after every write, so a re-scrape of the same
-	keywords (same `db_path`) can't serve stale cached rows.
-
-	:param db_path: Path to the database file to read from — one per search,
-		see `discover_databases`.
-	:type db_path: Path
-	:return: DataFrame with one row per product, joined to its supplier. Empty
-		DataFrame if the database doesn't exist.
-	:rtype: pd.DataFrame
-	"""
-	if not db_path.exists():
-		return pd.DataFrame()
-
-	import sqlite3
-
-	query = """
-      SELECT Product.name as product_name,
-      Product.short_name as short_name,
-      Product.min_price as min_price,
-      Product.max_price as max_price,
-      Product.minimum_to_order as minimum_to_order,
-      Product.product_score as product_score,
-      Product.review_count as review_count,
-      Product.review_score as review_score,
-      Product.trade_product as trade_product,
-      Product.alibaba_guranteed as alibaba_guranteed,
-      Product.certifications as certifications,
-      Product.ordered_or_sold as ordered_or_sold,
-      Product.shipping_time_score as shipping_time_score,
-      Product.is_full_promotion as is_full_promotion,
-      Product.is_customizable as is_customizable,
-      Product.is_instant_order as is_instant_order,
-      Supplier.name as supplier_name,
-      Supplier.country_name as country_name,
-      Supplier.sopi_level as sopi_level,
-      Supplier.years_as_gold_supplier as years_as_gold_supplier,
-      Supplier.supplier_service_score as supplier_service_score,
-      Supplier.verification_mode as verification_mode
-      FROM Product
-      JOIN Supplier ON Product.supplier_id = Supplier.id"""
-	with sqlite3.connect(db_path) as con:
-		return pd.read_sql_query(query, con)
+# Thin Streamlit wrappers: the logic lives in `sourcing_intel_cli.explore_data`.
+# Cached by `db_path`; `_validate_and_insert` calls `st.cache_data.clear()` after
+# every write so a re-scrape of the same keywords can't serve stale rows.
+load_products_with_suppliers = st.cache_data(explore_data.load_products_with_suppliers)
 
 
 @st.cache_resource
 def _load_world_geojson() -> dict:
-	"""Load the world map GeoJSON used by the "map" chart type, once per session.
-
-	~1MB of polygon data — cached so it's read from disk once, not on every
-	Streamlit rerun. Sourced from Apache ECharts' own map examples (see
-	`sourcing_intel_cli/chart_builder.py`'s `build_map_option` docstring for
-	why the region names are English while this project's data is French).
+	"""Load the world map GeoJSON used by the "map" chart type.
 
 	:return: The parsed GeoJSON `FeatureCollection`.
 	:rtype: dict
 	"""
-	path = Path(__file__).parent / "sourcing_intel_cli" / "world_map.json"
-	with open(path, encoding="utf-8") as f:
-		return json.load(f)
+	return explore_data.load_world_geojson()
 
 
 def _validate_and_insert(
@@ -1024,9 +967,9 @@ def _cleanup_stale_sessions_once() -> None:
 _cleanup_stale_sessions_once()
 
 PAGE_ACCUEIL = st.Page(page_accueil, title="Home", icon="🏠", default=True)
-PAGE_EXPLORER = st.Page(page_explorer, title="Explore", icon="🔍")
-PAGE_SCRAPER = st.Page(page_scraper, title="Scraper", icon="🕷️")
-PAGE_AIDE = st.Page(page_aide, title="Help", icon="❓")
+PAGE_EXPLORER = st.Page(page_explorer, title="Explore", icon="🔍", url_path="explore")
+PAGE_SCRAPER = st.Page(page_scraper, title="Scraper", icon="🕷️", url_path="scraper")
+PAGE_AIDE = st.Page(page_aide, title="Help", icon="❓", url_path="help")
 
 st.sidebar.markdown("## 🤏🛒 PickMySupplier")
 

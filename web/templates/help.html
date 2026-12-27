@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Help · PickMySupplier{% endblock %}
+{% block content %}
+<article class="prose">
+<h1>Help</h1>
+
+<h2>1. Get your free ScrapingBee key</h2>
+<p>There is no shared scraping key on this site: every visitor uses their own free ScrapingBee account, so your searches never compete with anyone else's quota.</p>
+<ol>
+	<li>Go to <a href="https://www.scrapingbee.com" rel="noopener noreferrer" target="_blank">scrapingbee.com</a> and create a free account.</li>
+	<li>Your dashboard shows your API key at the top of the page, under <strong>API Key</strong>. Copy it.</li>
+	<li>Paste it on the Search page. The key is kept in server memory for your visit only, never written to disk, and shown back as <code>••••</code> plus its last 4 characters.</li>
+</ol>
+<p>The free plan includes trial credits (check their pricing page for the current amount).</p>
+
+<h2>2. The two search modes</h2>
+<ul>
+	{% for m in modes %}
+	<li><strong>{{ m.label }}</strong>: <span class="num">{{ m.credits }} credits / page</span>, about {{ m.products }} products, {{ m.duration }} per page (an estimate).</li>
+	{% endfor %}
+</ul>
+<p>If the marketplace blocks one mode, the search stops at the first page to save your credits and suggests the other one.</p>
+
+<h2>3. What each field means</h2>
+<ul>
+	<li><strong>Price (min / max)</strong>: the price range shown for one unit, in US dollars.</li>
+	<li><strong>MOQ</strong>: the minimum order quantity. The unit is assumed to be pieces, because the marketplace does not always say.</li>
+	<li><strong>MOQ unknown</strong>: the listing did not state a minimum. It does not mean there is no minimum.</li>
+	<li><strong>Review score / reviews</strong>: the average rating and how many reviews it is based on. A 5.0 from 2 reviews is weaker evidence than a 4.7 from 400.</li>
+	<li><strong>No reviews yet</strong>: the product has no rating at all. It is not a rating of zero, and it is never counted as one.</li>
+	<li><strong>Units sold</strong>: orders reported by the marketplace.</li>
+	<li><strong>Verified badge, certifications, product / shipping / supplier service ratings</strong>: each is only available in one of the two modes. When a field is missing, the site says so instead of showing a made-up value.</li>
+	<li><strong>Years as a supplier</strong> and <strong>country</strong>: how long the supplier has been on the marketplace, and where it is based.</li>
+</ul>
+
+<h2>4. Reading the best-pick cards</h2>
+<p>Each card highlights one offer for one reason (for example the lowest price, or the best rated with enough reviews). The reason is written on the card. A pick is never the only good offer: the full table is always complete, and offers with missing data stay in the list rather than being hidden.</p>
+
+<h2>5. Your data</h2>
+<p>Every search has its own dataset, and datasets never mix. Your data lasts for this browser session only and is deleted from the server after 48 hours.</p>
+<p>Not ready to spend credits? <a href="/classic/explore">Open the free example</a>.</p>
+</article>
+{% endblock %}

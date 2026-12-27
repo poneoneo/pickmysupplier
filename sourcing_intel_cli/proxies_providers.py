@@ -64,6 +64,10 @@ class ScrapingBeeKeyError(RuntimeError):
 		self.reason = reason
 
 
+# Called with (1-based page number, raw page content) as soon as a page arrives.
+PageCallback = Callable[[int, str], None]
+
+
 @dataclass(frozen=True)
 class ScrapeMode:
 	"""One way of fetching search results, with its measured cost.
@@ -72,6 +76,8 @@ class ScrapeMode:
 	:param label: Short name shown to visitors.
 	:param credits_per_page: ScrapingBee credits billed per page (measured).
 	:param products_per_page: Approximate products per page.
+	:param seconds_per_page: Approximate wall-clock seconds one page takes,
+		used for progress estimates (measured with real scrapes).
 	:param url_builder: `(keywords, pages) -> Iterator[str]` of target URLs.
 	:param proxy_params: ScrapingBee parameters for this mode.
 	:param gains: What this mode provides that the other doesn't.
@@ -82,6 +88,7 @@ class ScrapeMode:
 	label: str
 	credits_per_page: int
 	products_per_page: int
+	seconds_per_page: int
 	url_builder: Callable[[str, int], Iterator[str]]
 	proxy_params: dict = field(default_factory=dict)
 	gains: str = ""
@@ -98,6 +105,7 @@ SCRAPE_MODES: dict[str, ScrapeMode] = {
 		label="Search API",
 		credits_per_page=10,
 		products_per_page=40,
+		seconds_per_page=15,
 		url_builder=urls_pusher,
 		# JSON, no JS to render. Premium because `country_code` needs it.
 		proxy_params={"render_js": "false", "premium_proxy": "true"},
@@ -109,6 +117,7 @@ SCRAPE_MODES: dict[str, ScrapeMode] = {
 		label="Results page",
 		credits_per_page=75,
 		products_per_page=60,
+		seconds_per_page=90,
 		url_builder=results_page_urls,
 		# Only the stealth proxy gets past this page's captcha, and it
 		# requires JS rendering.
@@ -241,6 +250,7 @@ def _collect_html_pages(
 	progress,
 	task,
 	mode: str = "api",
+	on_page: PageCallback | None = None,
 ) -> list[str]:
 	"""Fetch every result page's HTML into a list local to this call.
 
@@ -262,13 +272,18 @@ def _collect_html_pages(
 	:param task: The `Progress` task id returned by `progress.add_task`.
 	:param mode: A `SCRAPE_MODES` key: which URLs and proxy parameters to use.
 	:type mode: str
+	:param on_page: Called as `on_page(page_number, html)` (1-based, in URL
+		order) right after each valid page, before the next is fetched. A
+		page skipped for a failed HTTP status does not trigger it. An
+		exception it raises stops the collection and propagates.
+	:type on_page: PageCallback | None
 	:raises TargetSiteBlockedError: As soon as one page comes back as the
 		target site's captcha page — no further page is requested.
 	:return: The HTML content of every page that responded OK, in order.
 	:rtype: list[str]
 	"""
 	html_pages: list[str] = []
-	for url in SCRAPE_MODES[mode].url_builder(key_words, page_results):
+	for page_number, url in enumerate(SCRAPE_MODES[mode].url_builder(key_words, page_results), start=1):
 		logger.info(f"Loading page {url.split('page=')[1]} ({mode} mode) ... ")
 		response = _fetch_via_scrapingbee(api_request, endpoint, api_key, url, mode=mode)
 		if not response.ok:
@@ -289,6 +304,8 @@ def _collect_html_pages(
 			)
 		progress.start_task(task)
 		html_pages.append(html)
+		if on_page is not None:
+			on_page(page_number, html)
 		progress.update(task, advance=100 / page_results)
 		logger.info(f"Closing the page {url.split('page=')[1]} ... ")
 	return html_pages
@@ -307,6 +324,7 @@ class ScrapingBeeProxyProvider:
 		page_results: int,
 		api_key: str | None = None,
 		mode: str = "api",
+		on_page: PageCallback | None = None,
 	) -> None:
 		"""
 		Initiates synchronous scraping via the ScrapingBee API based on the provided keywords.
@@ -327,6 +345,11 @@ class ScrapingBeeProxyProvider:
 		:param mode: A `SCRAPE_MODES` key — the search API or the HTML
 			results page.
 		:type mode: str
+		:param on_page: If given, called as `on_page(page_number, html)` for
+			each page as soon as it arrives (so a later captcha doesn't lose
+			earlier pages); the caller then stores it and nothing is written
+			to `save_in` at the end.
+		:type on_page: PageCallback | None
 		:return: None
 		:rtype: None
 		:raises RuntimeError: If no API key is set (neither `api_key` nor the
@@ -364,8 +387,10 @@ class ScrapingBeeProxyProvider:
 					progress,
 					task,
 					mode=mode,
+					on_page=on_page,
 				)
 			finally:
 				api_request.dispose()
 				playwright.stop()
-		write_to_disk(save_in, html_pages)
+		if on_page is None:
+			write_to_disk(save_in, html_pages)

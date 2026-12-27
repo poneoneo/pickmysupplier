@@ -23,6 +23,10 @@ import pandas as pd
 # Ratings out of 5: 0 is never a real rating, it's a blank field.
 RATING_COLUMNS = ("product_score", "review_score", "shipping_time_score", "supplier_service_score")
 
+# Columns where 0 is a blank field, not a value: the ratings, and a minimum
+# order quantity the site didn't state (the demo data never has 0 there).
+ZERO_MEANS_MISSING: tuple[str, ...] = (*RATING_COLUMNS, "minimum_to_order")
+
 # True/False flags no current scrape source provides — always False there.
 FLAG_COLUMNS = (
 	"trade_product",
@@ -46,6 +50,7 @@ FIELD_LABELS = {
 	"review_score": "review rating",
 	"shipping_time_score": "shipping rating",
 	"supplier_service_score": "supplier service rating",
+	"minimum_to_order": "minimum order quantity (MOQ)",
 }
 
 # Words that show a question relies on a field (lowercase substrings).
@@ -91,10 +96,10 @@ EXAMPLE_QUESTIONS: tuple[tuple[str, frozenset[str], str], ...] = (
 def mark_missing_values(df: pd.DataFrame) -> pd.DataFrame:
 	"""Turn placeholder values into real missing values.
 
-	Ratings of 0 (a blank field on the site) become NaN, and an "unknown"
-	verification status becomes None — pandas aggregations and the charts
-	skip both instead of counting them. Counts (reviews, units sold) are left
-	alone: 0 is a real count there.
+	Ratings of 0 and a minimum order quantity of 0 (blank fields on the site)
+	become NaN, and an "unknown" verification status becomes None — pandas
+	aggregations and the charts skip them instead of counting them. Counts
+	(reviews, units sold) are left alone: 0 is a real count there.
 
 	:param df: Products joined to suppliers, as loaded by the app.
 	:type df: pd.DataFrame
@@ -102,7 +107,7 @@ def mark_missing_values(df: pd.DataFrame) -> pd.DataFrame:
 	:rtype: pd.DataFrame
 	"""
 	df = df.copy()
-	for col in RATING_COLUMNS:
+	for col in ZERO_MEANS_MISSING:
 		if col in df.columns:
 			df[col] = pd.to_numeric(df[col], errors="coerce")
 			df.loc[df[col] <= 0, col] = float("nan")
@@ -115,10 +120,10 @@ def mark_missing_values(df: pd.DataFrame) -> pd.DataFrame:
 def unavailable_columns(df: pd.DataFrame) -> list[str]:
 	"""Columns this dataset can't answer anything about.
 
-	A rating or the verification status is unavailable when every value is
-	missing; a flag when no row is True (no current scrape source provides
-	any of them, so all-False means "not collected", not "none of them");
-	certifications when every product has none listed.
+	A rating, the MOQ or the verification status is unavailable when every
+	value is missing; a flag when no row is True (no current scrape source
+	provides any of them, so all-False means "not collected", not "none of
+	them"); certifications when every product has none listed.
 
 	:param df: Products joined to suppliers, after `mark_missing_values`.
 	:type df: pd.DataFrame
@@ -142,7 +147,7 @@ def unavailable_columns(df: pd.DataFrame) -> list[str]:
 
 
 def missing_share(df: pd.DataFrame) -> dict[str, float]:
-	"""Share of rows with a blank rating, for ratings that are only partly blank.
+	"""Share of rows with a blank rating or MOQ, for columns only partly blank.
 
 	:param df: Products joined to suppliers, after `mark_missing_values`.
 	:type df: pd.DataFrame
@@ -150,7 +155,7 @@ def missing_share(df: pd.DataFrame) -> dict[str, float]:
 	:rtype: dict[str, float]
 	"""
 	shares = {}
-	for col in RATING_COLUMNS:
+	for col in ZERO_MEANS_MISSING:
 		if col in df.columns and len(df):
 			share = float(df[col].isna().mean())
 			if 0 < share < 1:
