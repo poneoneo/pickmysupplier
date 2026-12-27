@@ -44,4 +44,4 @@ EXPOSE 8501 8000
 # Commande par défaut : le nouveau site. Le service « classic » (Streamlit)
 # la remplace dans docker-compose.yml. Un seul worker : les sessions
 # visiteur vivent en mémoire du processus.
-CMD ["python", "-m", "uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8000", 	"--proxy-headers", "--forwarded-allow-ips=*"]
+CMD ["python", "-m", "uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8000", \n	"--proxy-headers", "--forwarded-allow-ips=*"]

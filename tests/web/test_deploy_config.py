@@ -18,7 +18,7 @@ def _read(relative: str) -> str:
 
 def test_caddy_routes_classic_then_web() -> None:
 	c = _read("deploy/caddy/Caddyfile")
-	assert c.index("handle /classic*") < c.index("reverse_proxy web:8000")
+	assert c.index("handle /classic /classic/*") < c.index("reverse_proxy web:8000")
 	assert "reverse_proxy classic:8501" in c
 	assert "Strict-Transport-Security" in c
 
@@ -50,3 +50,22 @@ def test_streamlit_pages_have_stable_url_paths() -> None:
 	a = _read("app.py")
 	for path in ("explore", "scraper", "help"):
 		assert f'url_path="{path}"' in a
+
+
+def test_deploy_script_switches_without_downtime() -> None:
+	lines = [
+		line for line in _read("deploy/deploy.sh").splitlines()
+		if line.lstrip().startswith("docker compose") or "caddy reload" in line
+	]
+	build = next(i for i, line in enumerate(lines) if "--build" in line)
+	reload_ = next(i for i, line in enumerate(lines) if "caddy reload" in line)
+	cleanup = next(i for i, line in enumerate(lines) if "--remove-orphans" in line)
+	assert "--remove-orphans" not in lines[build]
+	assert "--wait" in lines[build]
+	assert build < reload_ < cleanup
+	assert "--build" not in lines[cleanup]
+
+
+def test_classic_never_pulls_the_shared_image() -> None:
+	y = _read("deploy/docker-compose.yml")
+	assert "pull_policy: never" in y

@@ -5,7 +5,7 @@
 
 	# Streamlit (ancienne interface) vit sous /classic ; tout le reste est
 	# servi par le nouveau site FastAPI. L'ordre compte : /classic d'abord.
-	handle /classic* {
+	handle /classic /classic/* {
 		reverse_proxy classic:8501
 	}
 	handle {

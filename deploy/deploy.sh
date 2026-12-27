@@ -21,9 +21,13 @@ if [ "${DEPLOY_SCRIPT_UPDATED:-}" != "1" ]; then
 fi
 
 echo "==> Reconstruction et redémarrage"
-# --wait : attend que le healthcheck de l'app soit vert ; sinon la commande
-# échoue et la GitHub Action passe au rouge.
-docker compose -f deploy/docker-compose.yml up -d --build --remove-orphans --wait
+# Bascule sans coupure, en trois temps. Pas de --remove-orphans ici : un
+# ancien conteneur (ex. `app`, renommé `classic`) continue de servir avec
+# l'ancienne configuration Caddy pendant que les nouveaux services démarrent.
+# --wait : attend que les healthchecks soient verts ; sinon la commande
+# échoue, le script s'arrête (set -e), le site garde l'ancienne version et la
+# GitHub Action passe au rouge.
+docker compose -f deploy/docker-compose.yml up -d --build --wait
 
 echo "==> Rechargement de la configuration Caddy"
 # Caddy ne relit pas son Caddyfile tout seul, et `up` ne recrée pas son
@@ -31,6 +35,11 @@ echo "==> Rechargement de la configuration Caddy"
 # coupure, et ne fait rien si la configuration est identique.
 docker compose -f deploy/docker-compose.yml exec -T caddy \
 	caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
+echo "==> Retrait des anciens conteneurs"
+# Caddy pointe maintenant vers les nouveaux services : on peut retirer les
+# conteneurs orphelins sans coupure. Pas de --build (déjà fait plus haut).
+docker compose -f deploy/docker-compose.yml up -d --remove-orphans
 
 echo "==> Nettoyage des anciennes images"
 docker image prune -f >/dev/null
