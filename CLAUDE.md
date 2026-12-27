@@ -44,7 +44,11 @@ recherche en langage naturel + graphiques), **Search** (scraping en direct
 page par page, relevé en arrière-plan, repli sur l'autre mode — la clé
 ScrapingBee personnelle du visiteur est **obligatoire**, gardée en mémoire
 serveur seulement, pas de clé partagée : voir Historique des décisions,
-2026-09-06), **Help** (guide d'onboarding : où trouver une clé ScrapingBee
+2026-09-06 ; pastille « Credits used » dans la barre de navigation =
+crédits **consommés** comme sur le tableau de bord ScrapingBee, avec une
+petite jauge ambre dès 80 %, rouge dès 95 % ; estimation avant lancement
+avec « N / max used after this search » ; durée par page mesurée :
+~40 s en mode Results page, voir `SCRAPE_MODES`), **Help** (guide d'onboarding : où trouver une clé ScrapingBee
 gratuite, comment les données sont organisées, mode d'emploi). Thème clair
 (Inter, accent `#0f766e`).
 
@@ -180,7 +184,7 @@ pratique), `min_price`, `max_price`, `product_score`, `review_count`,
 
 **`short_name`** : les titres scrapés sont souvent de longues chaînes
 marketing (`product_naming.summarize_product_names`, appelé dans
-`app.py::_validate_and_insert` juste avant l'écriture en base). Résume via
+`ingest.ingest_batch` juste avant l'écriture en base). Résume via
 Groq (JSON mode, un seul appel batché pour tous les noms trop longs d'un
 scrape) ; si l'appel échoue ou que la réponse n'est pas fiable (manquante,
 vide, ou pas réellement plus courte que l'original), repli déterministe
@@ -201,13 +205,25 @@ les données scrapées par un autre ; voir
 `docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`
 pour le détail.
 
-1. `proxies_providers.py` scrape des pages HTML brutes → sauvegardées sur
-   disque via `html_to_disk.write_to_disk`, dans
-   `sessions/<session_id>/scraped_pages/<slug>/` (dossier dérivé de
-   `app.py` : `f"sessions/{session_id}/scraped_pages/{slug}"`, `slug` venant
-   de `datasets.slugify(keywords)`). Tout `sessions/` est gitignored en
+1. `proxies_providers.py` scrape les pages une par une, dans un thread du
+   gestionnaire de relevés (`web/jobs.py::JobManager`, 3 relevés max sur le
+   serveur, 1 par visiteur) ; chaque page est passée au callback `on_page`
+   puis sauvegardée via `ingest.ingest_page` → `html_to_disk.write_to_disk`,
+   dans `sessions/<session_id>/scraped_pages/<slug>/page_<n>/` (chemins
+   construits par `JobManager.start`, `slug` venant de
+   `datasets.slugify(keywords)`, plus un suffixe `.<mode>` (ex. `.search_api`) pour un relevé
+   relancé dans l'autre mode, qui a son propre jeu). **Relance des mêmes
+   mots-clés** : les pages vont d'abord dans un couple caché
+   `db/.staging_sourcing_intel_<slug>.sqlite` + `scraped_pages/.staging_<slug>/`
+   (jamais listé par `discover_databases`) ; à la première page **avec
+   produits**, `os.replace` remplace la base du jeu précédent, puis les pages
+   suivantes vont directement dans la vraie base. Un relevé qui n'a stocké
+   aucun produit (captcha page 1, clé refusée, échec) laisse l'ancien jeu
+   intact, déjà payé par le visiteur. Tout `sessions/` est gitignored en
    bloc, donc peu importe les mots-clés recherchés ou le visiteur, aucun
-   HTML scrapé ne finit committé par erreur
+   HTML scrapé ne finit committé par erreur ; la boucle de purge du site
+   (`web/main.py::_purge_loop`, toutes les heures) efface les sessions de
+   plus de 48 h, sauf celles qui ont un relevé en cours
 2. `scrape_from_disk.PageParser` relit ces fichiers HTML, extrait le JSON
    embarqué (`html_to_disk.json_hunter`), et produit des listes de
    `SupplierDict` / `ProductDict`
@@ -239,9 +255,9 @@ Règles déterministes, pas de jugement LLM :
   tous les champs booléens strictement `bool` ; tous les champs numériques
   non négatifs
 
-Produit un rapport (`QualityIssue`) affiché sur la page **Scraper** après
-chaque scraping (ou chargement du jeu de démo), et écrit sur disque via
-`write_quality_report` (`data_quality_report.json`).
+Produit un rapport (`QualityIssue`) écrit sur disque via
+`write_quality_report` (`sessions/<session_id>/data_quality_report.json`,
+réécrit à chaque page ingérée) ; le nouveau site ne l'affiche pas.
 
 ## Variables d'environnement (`.env` à la racine, non committé)
 
@@ -249,7 +265,21 @@ chaque scraping (ou chargement du jeu de démo), et écrit sur disque via
 SCRAPINGBEE_API_KEY=
 GROQ_API_KEY=
 LOGURU_LEVEL=CRITICAL
+WEB_SECRET_KEY=
+WEB_HTTPS_ONLY=1
 ```
+
+- `WEB_SECRET_KEY` signe les cookies de session du site (`web/main.py`).
+  **Obligatoire sur le serveur** (`/opt/pickmysupplier/deploy/.env`) : sans
+  elle, une clé aléatoire est tirée à chaque démarrage et tous les visiteurs
+  perdent leur session (et leur clé ScrapingBee) à chaque déploiement.
+  Générer avec `python -c "import secrets; print(secrets.token_hex(32))"`.
+  En local, optionnelle (avertissement dans les logs).
+- `WEB_HTTPS_ONLY=1` réserve le cookie de session au HTTPS : toujours `1` en
+  production, à laisser vide en local (http://localhost).
+- `SCRAPINGBEE_API_KEY` : filet de sécurité pour les tests locaux de
+  l'auteur seulement, **jamais** sur le serveur (voir Historique,
+  2026-09-06). Modèle du fichier serveur : `deploy/.env.example`.
 
 Sur un hébergement sans `.env` (ex. Streamlit Community Cloud), `SCRAPINGBEE_API_KEY`
 et `GROQ_API_KEY` peuvent aussi venir de `st.secrets` — voir le repli dans

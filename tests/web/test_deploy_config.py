@@ -27,6 +27,23 @@ def test_caddy_redirects_classic_to_home_then_serves_web() -> None:
 	assert "Strict-Transport-Security" in c
 
 
+def test_caddy_redirects_old_scraper_page_to_search() -> None:
+	c = _read("deploy/caddy/Caddyfile")
+	assert "\tredir /scraper /search permanent\n" in c.replace("\r\n", "\n")
+	assert c.index("redir /scraper") < c.index("reverse_proxy web:8000")
+
+
+def test_caddy_caps_request_bodies_inside_the_site_block() -> None:
+	c = _read("deploy/caddy/Caddyfile").replace("\r\n", "\n")
+	site = c[c.index("{$DOMAIN} {"):c.index("www.{$DOMAIN} {")]
+	assert re.search(r"\n\trequest_body \{\n\t\tmax_size 1MB\n\t\}\n", site)
+
+
+def test_caddyfile_has_no_typed_escape_sequences() -> None:
+	c = _read("deploy/caddy/Caddyfile")
+	assert not any(chr(92) + ch in c for ch in "nt")
+
+
 def test_compose_has_only_web_with_healthcheck() -> None:
 	y = _read("deploy/docker-compose.yml")
 	assert "  classic:" not in y

@@ -111,7 +111,7 @@ def cleanup_stale_sessions(
 	"""Delete session directories whose newest file is older than max_age_hours.
 
 	Best-effort disk housekeeping for the per-session storage a live scrape
-	creates (see `app.py::page_scraper`) — without this, `sessions/` would
+	creates (see `web/jobs.py`) — without this, `sessions/` would
 	grow forever on the shared hosting disk, since nothing else ever removes
 	a visitor's directory after they leave. Runs on a shared, actively-written
 	disk (other visitors may be scraping concurrently), so every filesystem
@@ -119,9 +119,10 @@ def cleanup_stale_sessions(
 	`rglob` and being `stat`'d a moment later (a finished scrape's own
 	SQLite `-wal`/`-shm` churn, e.g.), and `shutil.rmtree` can hit a
 	permission error or a partially-removed tree. None of that should ever
-	propagate — this function is called from `app.py` at module scope on
-	every rerun, for every visitor, so an unhandled exception here would
-	take down the whole site, not just skip one cleanup pass.
+	propagate — the web app's lifespan purge loop (`web/main.py::_purge_loop`)
+	calls it in the background every hour, passing the sessions with a
+	search still running as `keep`; the loop logs a failure and retries at
+	the next pass, but an exception here would still skip that whole pass.
 
 	:param root: Directory containing one subdirectory per session.
 	:type root: Path
