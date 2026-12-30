@@ -6,6 +6,6 @@
 	{% if masked %}<p class="key-current">Current key: <span class="num">{{ masked }}</span></p>{% endif %}
 	{% if error %}<p class="key-error" role="alert">{{ error }}</p>{% endif %}
 	<input id="api_key" name="api_key" type="password" autocomplete="off" spellcheck="false" required placeholder="Paste your key">
-	<button type="submit">Save key</button>
+	<button type="submit" data-feature="key" data-step="added">Save key</button>
 	{% if masked %}<button type="button" hx-post="/key/clear" hx-target="#credits-pill" hx-swap="outerHTML">Remove key</button>{% endif %}
 </form>

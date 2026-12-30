@@ -15,6 +15,7 @@
 {% if message %}
 <p class="callout {{ message_kind }}" role="{{ 'alert' if message_kind == 'error' else 'status' }}">{{ message }}</p>
 {% elif chart %}
+<span hidden data-feature-shown="nl_question:chart_shown"></span>
 {% include "_chart.html" %}
 <details class="chart-details">
 	<summary>View chart data</summary>

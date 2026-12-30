@@ -25,7 +25,7 @@
 	<form method="post" action="/search/retry" hx-post="/search/retry" hx-target="#job-area" hx-swap="innerHTML">
 		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 		<input type="hidden" name="job_id" value="{{ job.id }}">
-		<button class="button primary" type="submit">Retry with {{ other.label }} mode</button>
+		<button class="button primary" type="submit" data-feature="search" data-step="retried">Retry with {{ other.label }} mode</button>
 	</form>
 	{% endif %}
 	{% elif job.state == "key_error" %}

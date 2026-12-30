@@ -9,7 +9,7 @@
 {% if empty_dataset %}
 <p class="empty">This dataset has no offers yet.</p>
 {% else %}
-<p class="coverage num">Ratings for {{ cov.ratings }} % of offers · MOQ for {{ cov.moq }} % <a class="download" href="{{ download_url }}">Download CSV</a></p>
+<p class="coverage num">Ratings for {{ cov.ratings }} % of offers · MOQ for {{ cov.moq }} % <a class="download" data-feature="csv_export" data-step="clicked" href="{{ download_url }}">Download CSV</a></p>
 {% if no_ratings %}
 <p class="note">This search has no ratings, so offers can only be compared on price and MOQ.</p>
 {% endif %}
@@ -29,9 +29,9 @@
 {% if not rows %}
 <p class="empty">No offer matches these filters. Try a larger quantity or a lower minimum rating.</p>
 {% else %}
-<div class="pick-grid">
+<div class="pick-grid" data-feature-shown="explore_filters:cards_shown best_picks:shown">
 	{% for p in picks %}
-	<article class="card pick">
+	<article class="card pick" data-feature="best_picks" data-step="opened">
 		<h3>{{ p.label }}</h3>
 		<p class="pick-supplier">{{ p.supplier }}</p>
 		<p class="pick-product">{{ p.product }}</p>

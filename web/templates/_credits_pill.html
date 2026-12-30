@@ -12,9 +12,9 @@
 	<span class="credits-bad">Credits unavailable</span>
 {% endif %}
 {% if state == "none" %}
-	<button type="button" class="credits-link" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">Add my key</button>
+	<button type="button" class="credits-link" data-feature="key" data-step="form_opened" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">Add my key</button>
 {% else %}
-	<button type="button" class="credits-link" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">{{ masked }}</button>
+	<button type="button" class="credits-link" data-feature="key" data-step="form_opened" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">{{ masked }}</button>
 {% endif %}
 	<div id="key-form-slot"></div>
 </span>
