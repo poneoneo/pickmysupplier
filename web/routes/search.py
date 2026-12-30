@@ -19,6 +19,7 @@ from sourcing_intel_cli.data_coverage import mark_missing_values
 from sourcing_intel_cli.datasets import dataset_label, slugify
 from sourcing_intel_cli.explore_data import load_products_with_suppliers
 from sourcing_intel_cli.proxies_providers import DEFAULT_SCRAPE_MODE, SCRAPE_MODES, other_mode
+from web.analytics.service import get_analytics, visit_id_of
 from web.datasets_web import EXAMPLE_KEY, list_datasets
 from web.jobs import MAX_PAGES, AlreadyRunning, Job, JobManager, ServerBusy
 from web.keys import key_store
@@ -118,6 +119,34 @@ def record_job_outcome(job: Job) -> None:
 		_record_outcome(job.session_id, failed_mode_of(job), failed=True)
 	elif job.state == "done":
 		_record_outcome(job.session_id, job.mode, failed=False)
+	_record_job_analytics(job)
+
+
+def _record_job_analytics(job: Job) -> None:
+	"""Record the measurement steps and incidents of a finished job (never raises).
+
+	``first_page`` is recorded here, once, as soon as the job stored a page
+	(``pages_done >= 1``), so it is kept even if the job then failed. Steps need
+	the starting request's visit id; incidents carry no visitor data (a fixed
+	phrase, the mode or the error category) and are always recorded.
+
+	:param job: final snapshot of the job
+	:type job: Job
+	:return: None
+	:rtype: None
+	"""
+	analytics = get_analytics()
+	if job.pages_done >= 1:
+		analytics.server_step(job.visit_id, "search", "first_page")
+	if job.state == "done":
+		analytics.server_step(job.visit_id, "search", "done")
+	elif job.state == "blocked":
+		analytics.server_step(job.visit_id, "search", "blocked")
+		analytics.incident("search_blocked", "warning", failed_mode_of(job), "The marketplace blocked a live search")
+	elif job.state == "failed":
+		analytics.incident("search_failed", "error", job.mode, "A live search failed")
+	elif job.state == "key_error":
+		analytics.incident("key_refused", "warning", "search", f"ScrapingBee key refused ({job.error_reason})")
 
 
 job_manager = JobManager(on_finish=record_job_outcome)
@@ -407,9 +436,12 @@ def _launch(
 		return _start_response(request, sid, form, message="Add your ScrapingBee key first (Add my key, top right).")
 	client = client_key(request.client.host if request.client else None)
 	if not search_limiter.has_room(client):
+		get_analytics().incident("rate_limited", "info", request.url.path, "Search limit reached")
 		return _start_response(request, sid, form, message=TOO_MANY_SEARCHES)
 	try:
-		job = job_manager.start(sid, keywords, mode, pages, key, dataset_suffix=dataset_suffix)
+		job = job_manager.start(
+			sid, keywords, mode, pages, key, dataset_suffix=dataset_suffix, visit_id=visit_id_of(request)
+		)
 	except AlreadyRunning:
 		return _start_response(request, sid, form, message="A search is already running for you.")
 	except ServerBusy:

@@ -159,7 +159,10 @@ class Analytics:
 			self._failed("handle_beacon", error)
 
 	def server_step(self, visit_id: str | None, feature: str, step: str) -> None:
-		"""Enregistre une étape observée par le serveur (non rattachée si l'identifiant est invalide).
+		"""Enregistre une étape observée par le serveur, seulement si la requête porte une visite valide.
+
+		Sans identifiant valide (visiteur qui a refusé la mesure : Do Not Track, Global
+		Privacy Control, navigateur exclu), rien n'est stocké.
 
 		:param visit_id: identifiant de visite (``X-Visit-Id``), ou ``None``
 		:type visit_id: str | None
@@ -172,7 +175,7 @@ class Analytics:
 		"""
 		try:
 			if not (isinstance(visit_id, str) and _VISIT_ID.fullmatch(visit_id)):
-				visit_id = None
+				return
 			self._store.feature_step(visit_id, feature, step)
 		except Exception as error:  # noqa: BLE001
 			self._failed("server_step", error)

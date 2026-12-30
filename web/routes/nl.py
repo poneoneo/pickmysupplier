@@ -16,6 +16,7 @@ from sourcing_intel_cli.chart_builder import build_chart, chart_data_table, coun
 from sourcing_intel_cli.data_coverage import FIELD_LABELS, unavailable_columns, unavailable_fields_mentioned
 from sourcing_intel_cli.nl_search import apply_query_spec, build_query_spec
 from sourcing_intel_cli.rankings import ranking_chart, with_ranking_metric
+from web.analytics.service import get_analytics, visit_id_of
 from web.charts import chart_context
 from web.rate_limit import SlidingWindowLimiter, acquire_all, client_key
 from web.rendering import render
@@ -142,19 +143,23 @@ def ask(
 	# Cheapest-to-flood last: a flood of fresh sessions from one IP is refused before the session dict.
 	denied = acquire_all([(ip_limiter, client_ip), (global_limiter, _GLOBAL_KEY), (nl_limiter, sid)])
 	if denied is not None:
+		get_analytics().incident("rate_limited", "info", request.url.path, "Question limit reached")
 		return reply(429, message=_plain(_LIMIT_MESSAGES[denied]), message_kind="warning")
 
 	try:
-		return _answer(reply, ctx, df, query, chart)
-	except Exception:  # noqa: BLE001
+		return _answer(reply, ctx, df, query, chart, visit_id_of(request))
+	except Exception as error:  # noqa: BLE001
 		logger.exception("Natural-language search failed")
+		get_analytics().incident("nl_failed", "error", "nl_question", f"A question failed ({type(error).__name__})")
 		return reply(
 			message="The search failed. Try rephrasing your question, or try again later if the problem persists.",
 			message_kind="error",
 		)
 
 
-def _answer(reply: Callable[..., HTMLResponse], ctx: dict, df: pd.DataFrame, query: str, chart: str) -> HTMLResponse:
+def _answer(
+	reply: Callable[..., HTMLResponse], ctx: dict, df: pd.DataFrame, query: str, chart: str, visit_id: str | None = None
+) -> HTMLResponse:
 	"""Run the question and build the answer fragment.
 
 	:param reply: fragment renderer of ``ask``
@@ -167,6 +172,8 @@ def _answer(reply: Callable[..., HTMLResponse], ctx: dict, df: pd.DataFrame, que
 	:type query: str
 	:param chart: chart choice
 	:type chart: str
+	:param visit_id: audience-measurement visit id of the request, if any
+	:type visit_id: str | None
 	:return: the fragment
 	:rtype: HTMLResponse
 	"""
@@ -199,9 +206,11 @@ def _answer(reply: Callable[..., HTMLResponse], ctx: dict, df: pd.DataFrame, que
 	if option is None and resolved != "none":
 		option = build_chart(result, resolved, title=query, metric_col=metric)
 	if option is None:
+		get_analytics().server_step(visit_id, "nl_question", "answered")
 		return reply(table=table, no_chart=resolved != "none", resolved=resolved)
 
 	plotted = chart_data_table(result, resolved, metric_col=metric)
+	get_analytics().server_step(visit_id, "nl_question", "answered")
 	return reply(
 		chart=chart_context(option, height=460, map_name="world" if resolved == "map" else None),
 		plotted=table_view(plotted) if plotted is not None else None,

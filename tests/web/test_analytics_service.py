@@ -93,16 +93,12 @@ def test_visible_time_is_capped_per_visit(parts):
 	assert rows(store, "SELECT visible_ms FROM visits") == [(MAX_VISIT_MS,)]
 
 
-def test_server_step_drops_a_malformed_visit_id(parts):
+def test_server_step_is_stored_only_with_a_valid_visit_id(parts):
 	analytics, store, _, _ = parts
 	analytics.server_step(VID, "search", "done")
 	analytics.server_step("not-a-visit", "search", "done")
 	analytics.server_step(None, "search", "blocked")
-	assert rows(store, "SELECT visit_id, step FROM feature_events ORDER BY rowid") == [
-		(VID, "done"),
-		(None, "done"),
-		(None, "blocked"),
-	]
+	assert rows(store, "SELECT visit_id, step FROM feature_events ORDER BY rowid") == [(VID, "done")]
 
 
 def test_incident_is_stored_truncated_and_notified(parts):
