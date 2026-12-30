@@ -153,8 +153,10 @@ committée : `.superpowers/brainstorm/1698-1798663592/content/admin-layouts-v2.h
   obtenue », « recherche terminée » — l'identifiant est mémorisé dans le
   relevé au lancement et repris par `on_finish`). Ce n'est pas un cookie et
   il n'est **pas** relié au cookie de session : la séparation voulue en
-  §5.1 est conservée. Un identifiant absent ou mal formé = étape non
-  rattachée (comptée dans les totaux, pas dans les entonnoirs).
+  §5.1 est conservée. Un identifiant absent ou mal formé = **aucune étape
+  enregistrée** (décision du 2026-12-30 : un visiteur qui a refusé la mesure
+  n'envoie pas d'identifiant, et la page Help promet que rien n'est mesuré
+  pour lui) ; les incidents, sans donnée visiteur, restent enregistrés.
 - **Provenance** calculée **dans le navigateur** à partir de
   `document.referrer` ; seule la catégorie est envoyée **[choix de
   l'assistant]**.
