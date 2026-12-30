@@ -1,39 +1,24 @@
 """Point d'entrée de mesure ``POST /t`` : répond toujours 204, sans rien renvoyer."""
 
 import asyncio
-import time
 from dataclasses import replace
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request, Response
 from starlette.requests import ClientDisconnect
 
+from web.admin.auth import is_admin
 from web.analytics.events import MAX_BODY, is_bot, parse_beacon
 from web.analytics.service import get_analytics
 from web.rate_limit import SlidingWindowLimiter, acquire_all, client_key
 
 router = APIRouter()
 
-ADMIN_SESSION_SECONDS = 12 * 3600
 EVENTS_PER_VISIT_PER_MINUTE = 120
 EVENTS_PER_CLIENT_PER_MINUTE = 600
 
 visit_limiter = SlidingWindowLimiter(EVENTS_PER_VISIT_PER_MINUTE, 60)
 client_limiter = SlidingWindowLimiter(EVENTS_PER_CLIENT_PER_MINUTE, 60)
-
-
-def _is_admin_session(request: Request) -> bool:
-	"""Vrai si la session porte une connexion admin de moins de 12 h (``admin_at``).
-
-	:param request: requête en cours
-	:type request: Request
-	:return: vrai pour une session admin valide
-	:rtype: bool
-	"""
-	admin_at = request.session.get("admin_at")
-	if isinstance(admin_at, bool) or not isinstance(admin_at, int | float):
-		return False
-	return 0 <= time.time() - admin_at < ADMIN_SESSION_SECONDS
 
 
 def _same_origin(request: Request) -> bool:
@@ -107,7 +92,7 @@ async def track(request: Request) -> Response:
 		not _same_origin(request)
 		or _opted_out(request)
 		or is_bot(request.headers.get("user-agent"))
-		or _is_admin_session(request)
+		or is_admin(request)
 	):
 		return Response(status_code=204)
 	raw = await _read_capped(request, MAX_BODY)
