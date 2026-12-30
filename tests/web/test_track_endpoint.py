@@ -1,0 +1,207 @@
+"""Point d'entrée ``POST /t`` et incidents serveur (500, démarrage)."""
+
+import json
+import time
+
+import pytest
+from fastapi import Request
+from fastapi.testclient import TestClient
+
+from web.analytics import routes as analytics_routes
+from web.analytics import service
+from web.analytics.store import AnalyticsStore
+from web.rate_limit import SlidingWindowLimiter
+
+VID = "b" * 32
+START = {"t": "start", "path": "/explore", "ref": "google", "dev": "desktop"}
+SAME_ORIGIN = {"Origin": "http://testserver"}
+
+
+class FakeNotifier:
+	def __init__(self) -> None:
+		self.visits: list[tuple[str, str, str]] = []
+		self.incidents: list[tuple[str, str, str, str]] = []
+
+	def visit(self, landing: str, device: str, referrer: str) -> None:
+		self.visits.append((landing, device, referrer))
+
+	def incident(self, kind: str, severity: str, target: str, message: str) -> None:
+		self.incidents.append((kind, severity, target, message))
+
+	def flush_digest(self) -> None:
+		pass
+
+
+@pytest.fixture
+def tracked(tmp_path, monkeypatch):
+	"""Analytics on a temporary database with a fake notifier, and fresh limiters."""
+	monkeypatch.setattr(analytics_routes, "visit_limiter", SlidingWindowLimiter(120, 60))
+	monkeypatch.setattr(analytics_routes, "client_limiter", SlidingWindowLimiter(600, 60))
+	store = AnalyticsStore(tmp_path / "test-analytics" / "analytics.sqlite")
+	notifier = FakeNotifier()
+	previous = service.get_analytics()
+	service.set_analytics(service.Analytics(store, notifier))
+	yield store, notifier
+	service.set_analytics(previous)
+	store.close()
+
+
+def rows(store: AnalyticsStore, sql: str) -> list[tuple]:
+	conn = store.connect()
+	try:
+		return conn.execute(sql).fetchall()
+	finally:
+		conn.close()
+
+
+def send(client: TestClient, events: list[dict], headers: dict | None = None, visit_id: str = VID):
+	return client.post(
+		"/t",
+		content=json.dumps({"v": visit_id, "e": events}),
+		headers={"Content-Type": "text/plain", **SAME_ORIGIN, **(headers or {})},
+	)
+
+
+def test_valid_beacon_is_stored_and_notified(client, tracked):
+	store, notifier = tracked
+	response = send(client, [START, {"t": "view", "path": "/explore"}])
+	assert response.status_code == 204
+	assert response.content == b""
+	assert rows(store, "SELECT id, landing, referrer FROM visits") == [(VID, "/explore", "google")]
+	assert notifier.visits == [("/explore", "desktop", "google")]
+
+
+def test_same_origin_fetch_header_is_accepted_without_origin(client, tracked):
+	store, _ = tracked
+	response = client.post(
+		"/t", content=json.dumps({"v": VID, "e": [START]}), headers={"Sec-Fetch-Site": "same-origin"}
+	)
+	assert response.status_code == 204
+	assert len(rows(store, "SELECT * FROM visits")) == 1
+
+
+@pytest.mark.parametrize(
+	"headers",
+	[
+		{"Origin": "https://evil.example"},
+		{"Origin": "null"},
+		{"Origin": "http://testserver.evil.example"},
+		{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+	],
+)
+def test_foreign_origin_is_ignored(client, tracked, headers):
+	store, notifier = tracked
+	response = client.post("/t", content=json.dumps({"v": VID, "e": [START]}), headers=headers)
+	assert response.status_code == 204
+	assert rows(store, "SELECT * FROM visits") == []
+	assert notifier.visits == []
+
+
+def test_no_origin_and_no_fetch_site_is_ignored(client, tracked):
+	store, _ = tracked
+	response = client.post("/t", content=json.dumps({"v": VID, "e": [START]}))
+	assert response.status_code == 204
+	assert rows(store, "SELECT * FROM visits") == []
+
+
+@pytest.mark.parametrize("headers", [{"DNT": "1"}, {"Sec-GPC": "1"}, {"User-Agent": "Googlebot/2.1"}])
+def test_dnt_gpc_and_bots_are_ignored(client, tracked, headers):
+	store, notifier = tracked
+	assert send(client, [START], headers).status_code == 204
+	assert rows(store, "SELECT * FROM visits") == []
+	assert notifier.visits == []
+
+
+def test_admin_session_is_not_tracked(app, client, tracked):
+	store, _ = tracked
+
+	@app.get("/_admin-probe")
+	def _admin_probe(request: Request, age: float = 0) -> dict:
+		request.session["admin_at"] = time.time() - age
+		return {"ok": True}
+
+	client.get("/_admin-probe")
+	send(client, [START])
+	assert rows(store, "SELECT * FROM visits") == []
+
+	client.get("/_admin-probe", params={"age": 13 * 3600})
+	send(client, [START])
+	assert len(rows(store, "SELECT * FROM visits")) == 1, "an expired admin login no longer hides the visit"
+
+
+def test_the_121st_event_of_a_visit_in_a_minute_is_ignored(client, tracked):
+	store, _ = tracked
+	step = {"t": "step", "f": "help", "s": "opened"}
+	for _ in range(6):
+		assert send(client, [step] * 20).status_code == 204
+	assert send(client, [step]).status_code == 204
+	assert rows(store, "SELECT COUNT(*) FROM feature_events") == [(120,)]
+	assert send(client, [step], visit_id="c" * 32).status_code == 204
+	assert rows(store, "SELECT COUNT(*) FROM feature_events") == [(121,)], "another visit has its own quota"
+	assert rows(store, "SELECT kind, severity, target FROM incidents") == [("rate_limited", "info", "/t")]
+
+
+def test_client_limit_spans_visits(client, tracked, monkeypatch):
+	store, _ = tracked
+	monkeypatch.setattr(analytics_routes, "client_limiter", SlidingWindowLimiter(3, 60))
+	step = {"t": "step", "f": "help", "s": "opened"}
+	send(client, [step, step], visit_id="1" * 32)
+	send(client, [step, step], visit_id="2" * 32)
+	assert rows(store, "SELECT COUNT(*) FROM feature_events") == [(3,)]
+
+
+def test_oversized_or_invalid_body_is_ignored(client, tracked):
+	store, _ = tracked
+	big = client.post(
+		"/t", content=json.dumps({"v": VID, "e": [START], "pad": "x" * 5000}), headers=SAME_ORIGIN
+	)
+	bad = client.post("/t", content=b"{not json", headers=SAME_ORIGIN)
+	assert big.status_code == 204 and bad.status_code == 204
+	assert rows(store, "SELECT * FROM visits") == []
+
+
+def test_unhandled_error_returns_500_and_records_an_incident(app, tracked):
+	store, notifier = tracked
+
+	@app.get("/_boom")
+	def _boom() -> dict:
+		raise RuntimeError("secret detail sk_live_123")
+
+	client = TestClient(app, raise_server_exceptions=False)
+	response = client.get("/_boom?keywords=private")
+	assert response.status_code == 500
+	assert response.text == "Internal Server Error"
+	assert "secret" not in response.text
+	[(kind, severity, target, message)] = rows(store, "SELECT kind, severity, target, message FROM incidents")
+	assert (kind, severity, target) == ("server_error", "error", "/_boom")
+	assert "secret" not in message and "private" not in message
+	assert notifier.incidents and notifier.incidents[0][:3] == ("server_error", "error", "/_boom")
+
+
+def test_not_found_is_not_an_incident(client, tracked):
+	store, _ = tracked
+	assert client.get("/no-such-page").status_code == 404
+	assert rows(store, "SELECT * FROM incidents") == []
+
+
+def test_startup_records_app_started(app, tracked):
+	store, notifier = tracked
+	with TestClient(app):
+		pass
+	assert rows(store, "SELECT kind, severity FROM incidents") == [("app_started", "info")]
+	assert notifier.incidents == [("app_started", "info", "app", "Application started")]
+
+
+def test_broken_database_never_breaks_the_site(app, tmp_path, monkeypatch):
+	monkeypatch.setattr(analytics_routes, "visit_limiter", SlidingWindowLimiter(120, 60))
+	monkeypatch.setattr(analytics_routes, "client_limiter", SlidingWindowLimiter(600, 60))
+	blocker = tmp_path / "blocker"
+	blocker.write_text("a file, not a folder")
+	previous = service.get_analytics()
+	service.set_analytics(service.Analytics(AnalyticsStore(blocker / "analytics.sqlite"), FakeNotifier()))
+	try:
+		with TestClient(app) as client:
+			assert client.get("/").status_code == 200
+			assert send(client, [START, {"t": "view", "path": "/"}]).status_code == 204
+	finally:
+		service.set_analytics(previous)

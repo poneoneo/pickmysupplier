@@ -5,12 +5,15 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from starlette.middleware.sessions import SessionMiddleware
 
 from sourcing_intel_cli.datasets import cleanup_stale_sessions
+from web.analytics.routes import router as analytics_router
+from web.analytics.service import get_analytics
 from web.rendering import BASE_DIR
 from web.routes import search as search_routes
 from web.routes.credits import router as credits_router
@@ -35,8 +38,9 @@ PURGE_INTERVAL_SECONDS = 3600
 async def _purge_loop(interval: float = PURGE_INTERVAL_SECONDS) -> None:
 	"""Delete visitors' data older than 48 h, now and then every ``interval`` seconds.
 
-	Sessions with a running search are kept. A failure is logged and never
-	stops the loop.
+	Sessions with a running search are kept. The same pass deletes analytics
+	older than 90 days and sends the hourly visit digest. A failure is logged
+	and never stops the loop.
 
 	:param interval: seconds between two passes
 	:type interval: float
@@ -49,16 +53,38 @@ async def _purge_loop(interval: float = PURGE_INTERVAL_SECONDS) -> None:
 			await asyncio.to_thread(cleanup_stale_sessions, keep=keep)
 		except Exception:  # noqa: BLE001
 			logger.exception("Purge of stale sessions failed; will retry at the next pass")
+		try:
+			await asyncio.to_thread(get_analytics().hourly)
+		except Exception:  # noqa: BLE001
+			logger.exception("Hourly analytics pass failed; will retry at the next pass")
 		await asyncio.sleep(interval)
+
+
+def _record_server_error(request: Request, exc: Exception) -> PlainTextResponse:
+	"""Record an unhandled exception as a ``server_error`` incident and answer a plain 500.
+
+	Only the exception type is recorded, never its message (it may carry typed
+	text or a key), and the target is the path without its query string.
+
+	:param request: request that failed
+	:type request: Request
+	:param exc: unhandled exception
+	:type exc: Exception
+	:return: generic 500 response
+	:rtype: PlainTextResponse
+	"""
+	get_analytics().incident("server_error", "error", request.url.path, f"Unhandled {type(exc).__name__}")
+	return PlainTextResponse("Internal Server Error", status_code=500)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-	"""Start the Home chart warm-up and the hourly session purge in the background.
+	"""Record the start, then run the Home chart warm-up and the hourly purge in the background.
 
 	On shutdown, running searches are not waited for: a restart interrupts
 	them (their pages already stored stay in the visitor's database).
 	"""
+	await asyncio.to_thread(get_analytics().incident, "app_started", "info", "app", "Application started")
 	app.state.warm_task = asyncio.create_task(_warm_in_background())
 	app.state.purge_task = asyncio.create_task(_purge_loop())
 	yield
@@ -89,6 +115,7 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 		same_site="lax",
 		https_only=os.environ.get("WEB_HTTPS_ONLY") == "1",
 	)
+	app.add_exception_handler(Exception, _record_server_error)
 	app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 	@app.get("/health")
@@ -100,6 +127,7 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 	app.include_router(explore_router)
 	app.include_router(nl_router)
 	app.include_router(search_router)
+	app.include_router(analytics_router)
 
 	return app
 
