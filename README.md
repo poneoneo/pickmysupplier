@@ -9,7 +9,7 @@
 [![codecov](https://codecov.io/gh/poneoneo/pickmysupplier/branch/main/graph/badge.svg)](https://codecov.io/gh/poneoneo/pickmysupplier)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
-![Streamlit](https://img.shields.io/badge/streamlit-1.36%2B-FF4B4B?logo=streamlit&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-HTMX-009688?logo=fastapi&logoColor=white)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/poneoneo)
 
 </div>
@@ -32,7 +32,7 @@
 - [Using the app](#using-the-app)
   - [🏠 Home](#-home)
   - [🔍 Explore](#-explore)
-  - [🕷️ Scraper](#️-scraper)
+  - [🕷️ Search](#️-search)
   - [❓ Help](#-help)
 - [Data quality agent](#data-quality-agent)
 - [Development](#development)
@@ -45,7 +45,7 @@
 
 ## About
 
-**PickMySupplier** is a Streamlit app that scrapes a B2B marketplace
+**PickMySupplier** is a web app (FastAPI + Jinja2 + HTMX) that scrapes a B2B marketplace
 (products + suppliers), validates each row with a deterministic quality
 agent, stores it in a SQLite database, then lets you explore it through
 **natural-language search** and **charts** — like a buyer comparing
@@ -56,7 +56,7 @@ This project is the direct heir of [`Alibaba-CLI-Scraper`](https://github.com/po
 ![GitHub Repo stars](https://img.shields.io/github/stars/poneoneo/Alibaba-CLI-Scraper?style=flat&label=%E2%98%85)),
 rethought and improved on several fronts:
 
-- a **single Streamlit interface** replaces the old CLI (Typer/Click)
+- a **single web interface** replaces the old CLI (Typer/Click)
   + MCP server + TUI trio — simpler to maintain, faster to pick up;
 - natural-language search no longer runs code generated on the fly
   by an LLM (`datahorse`/`df.chat()`) — it produces a small structured
@@ -64,8 +64,8 @@ rethought and improved on several fronts:
   deterministically and with no risk of arbitrary execution;
 - a **deterministic data quality agent** validates every row
   before insertion (no judgment left to an LLM);
-- charts moved from Plotly to **ECharts**, with a consistent dark
-  theme across the whole app;
+- charts moved from Plotly to **ECharts**, rendered by a light,
+  consistent site design;
 - falls back to a demo dataset if live scraping breaks.
 
 More improvements are planned (see [Project status](#project-status)).
@@ -88,7 +88,7 @@ it — this one is its logical continuation.
   asked (or manual choice).
 - **Deterministic data quality agent** (`data_quality.py`): no
   decision made by an LLM — a faulty row is rejected, the rest of the
-  batch stays clean. Detailed report shown after every scrape.
+  batch stays clean, page after page during a live search.
 - **Automatic summarization of product names** that are too long (marketing
   titles) via Groq, with a deterministic offline fallback if the call fails.
 - **Built-in demo dataset** (deterministic, fixed seed) that goes through
@@ -96,9 +96,9 @@ it — this one is its logical continuation.
   depending on the target site's availability.
 - **One database per search**: two different searches never
   mix their results, dataset selector in the interface.
-- **"Bring your own key" ScrapingBee key**: uses the site's demo key
-  by default, or your own — with a step-by-step guide on the Help page to
-  get one for free.
+- **"Bring your own key" ScrapingBee key**: every visitor uses their own
+  free key (no shared key on the site), kept in server memory only — with
+  a step-by-step guide on the Help page to get one.
 
 ## What data gets collected?
 
@@ -150,7 +150,7 @@ for the full rationale.
 3. scrape_from_disk.py    → re-reads the HTML, extracts the embedded JSON → SupplierDict/ProductDict
 4. data_quality.py        → validates each row (rejects the faulty row, keeps the rest)
 5. engine_and_database.py → inserts the clean rows (sessions/<session_id>/db/sourcing_intel_<slug>.sqlite, rollback + skip on duplicate)
-6. app.py                 → read-only access for charts and NL search
+6. web/                   → read-only access for charts and NL search
 ```
 
 ## Prerequisites
@@ -168,8 +168,10 @@ for the full rationale.
 git clone https://github.com/poneoneo/pickmysupplier.git
 cd pickmysupplier
 pip install -r requirements.txt
-streamlit run app.py
+python -m uvicorn web.main:app --port 8000
 ```
+
+Then open <http://localhost:8000>.
 
 The app isn't distributed as a package (no PyPI/pipx) — it's a
 portfolio project meant to run locally, not a tool to install
@@ -185,50 +187,102 @@ GROQ_API_KEY=
 LOGURU_LEVEL=CRITICAL
 ```
 
-On a hosting platform without a `.env` file (e.g. Streamlit Community
-Cloud), both API keys can also be provided through the platform's own
-secrets (`st.secrets`).
+On a hosting platform without a `.env` file, both API keys can also be
+provided through the platform's own environment settings. The server
+also reads `WEB_SECRET_KEY` (signs session cookies) and `WEB_HTTPS_ONLY`
+(see [`deploy/.env.example`](deploy/.env.example)).
 
 ## Using the app
 
-The app is multi-page via `st.navigation` — four pages accessible from
-the sidebar.
+Run it locally with `python -m uvicorn web.main:app` (add `--port 8000` or
+any free port), then open the address it prints. The site has four pages,
+reachable from the top navigation.
 
 ### 🏠 Home
 
-Project pitch, warning banner if the ScrapingBee key's quota (demo
-or personal) is exhausted, quick links to the other three pages.
+- **The promise**: compare hundreds of suppliers in minutes (prices,
+  minimum orders, ratings, years of activity side by side), with two
+  buttons: **Start a search** and **See an example (free)**.
+- **How it works**, in three steps: your keywords and your free
+  ScrapingBee key, the collection of the offers, then the comparison.
+  Each scraping mode shows its estimated time and cost per page, from
+  real searches: **Results page** about 40 s / page for 75 credits
+  (about 60 products), **Search API** about 15 s / page for 10 credits
+  (about 40 products).
+- **What we collect**: price range, minimum order quantity, units sold,
+  review score and count, supplier country and years on the
+  marketplace, plus the fields only one mode provides (verified badge,
+  certifications, product / shipping / supplier service ratings).
+- **Charts you get**: thumbnails built from the example dataset; a click
+  opens the full example in Explore.
 
 ### 🔍 Explore
 
-Pick a dataset (one database per past search, including the
-demo), with a button to download that raw dataset as CSV, then
-two tabs:
+- **Datasets**: the free **example** dataset is always there, followed
+  by one dataset per search you ran in this browser session. Datasets
+  never mix.
+- **Filters**: the quantity you want to order (offers whose minimum
+  order is higher are excluded, with a count) and a minimum rating.
+- **Best-pick cards**, each with its rule written on the card:
+  **Cheapest** (lowest price), **Best rated** (highest rating, then most
+  reviews), **Best balance** (the cheapest offer among the better-rated
+  half, i.e. rated at or above the median), or **Lowest MOQ** when the
+  dataset has no ratings at all.
+- **Nothing is hidden silently**: offers without a rating or with an
+  unknown minimum order are only set aside by the filters with a visible
+  "N offers hidden — show" link that brings them back; each count is
+  exactly what that link reveals.
+- **Coverage line**: the share of offers that have a rating and a known
+  minimum order, so a thin dataset is obvious at a glance.
+- **Download CSV** of the dataset, as stored.
+- **Ask a question** in plain English (e.g. *"cheapest suppliers in
+  China with at least 4.5 stars"*). The question becomes a small
+  structured query (filters, sort, columns) run with pandas — never
+  generated code — and the answer is a table (up to 200 rows) with a
+  chart when it helps (automatic choice, or histogram, bar, box plot,
+  scatter, world map, or table only). Limits: a question about a field
+  this dataset lacks gets a warning instead of silently ignored
+  results, an off-topic question gets "I didn't understand that
+  question", and questions are rate-limited per visitor and per network.
+- **Charts**: price distribution, top suppliers by service score, price
+  spread by supplier country, review score vs. number of reviews, a
+  rating by country, and a world map of suppliers. A chart whose data
+  the dataset lacks is replaced by a short note.
 
-- **Natural-language search** — ask a question in plain English
-  (e.g. *"what are the 5 best-rated suppliers in China?"*).
-  The question is turned into a structured filter/sort executed by pandas,
-  never into AI-generated code. Manual or automatic chart-type choice
-  (histogram, bar, box plot, scatter plot,
-  world map, or table only).
-- **Charts** — price distribution, top 10 suppliers by service
-  score, price spread by supplier country.
+### 🕷️ Search
 
-### 🕷️ Scraper
-
-Launches a live scrape (keywords + number of pages) via ScrapingBee,
-with an optional field to use your own key.
-A **"Load the demo dataset"** button lets you explore the app
-without depending on the target site's availability (structure that can
-change). Every scrape (or demo load) goes through the same quality
-validation pipeline, with a report shown right after.
+- **Your own key**: searching uses your free ScrapingBee key. There is
+  no shared key on the site. The key is kept in server memory for your
+  visit only (never written to disk, never logged) and shown back as
+  `••••` plus its last 4 characters.
+- **"Credits used" gauge** in the navigation: credits consumed this
+  period, as ScrapingBee's dashboard counts them (e.g. `570 / 1,000`),
+  turning amber from 80 % and red from 95 %.
+- **Estimate before launching**: expected products, duration and
+  credits for the chosen mode and number of pages, and the credits used
+  once the search has run, with a warning when it may exceed your
+  allowance (the search stops by itself when the credits run out).
+- **Results page by page**: each page is validated and stored as soon as
+  it arrives, and its offers appear at the bottom of the table without
+  moving the rows already shown. If the marketplace blocks page 3,
+  pages 1 and 2 are kept.
+- **Retry in the other mode**: if a mode is blocked (captcha) or
+  returns no product, the search stops at the first page to save
+  credits and offers to retry in the other mode. The retry gets its own
+  dataset, so the offers the first attempt already paid for stay
+  available. If both modes failed during the visit, the site points to
+  the example instead.
+- **Same keywords again**: re-running a search replaces its previous
+  dataset only once the new run has stored offers of its own; a run that
+  is blocked or fails before that leaves the old offers untouched.
 
 ### ❓ Help
 
-Onboarding guide: how to get a free ScrapingBee key step by
-step, how the data is organized (one database per search), and a
-condensed how-to (live scraping vs. demo, asking a question, reading the
-charts).
+How to get a free ScrapingBee key step by step, the two search modes
+(credits, products and time per page), what each field means (MOQ,
+unknown MOQ, reviews, missing fields), how to read the best-pick cards,
+and how long your data is kept (your browser session, deleted from the
+server after 48 hours).
 
 ## Data quality agent
 
@@ -283,7 +337,8 @@ of this README).
 [pickmysupplier.com](https://pickmysupplier.com), on an always-on VPS
 (Docker + Caddy, auto-deployed after every green CI run on `main` — see
 [`deploy/README.md`](deploy/README.md)). The former
-`pickmysupplier.streamlit.app` address now points visitors there.
+`pickmysupplier.streamlit.app` address now shows a "site has moved" page
+(`app.py`) pointing visitors there.
 
 **Got an idea to make this more useful?** Open an
 [issue](https://github.com/poneoneo/pickmysupplier/issues/new) to

@@ -1,16 +1,22 @@
 # Caddy obtient et renouvelle tout seul le certificat HTTPS (Let's Encrypt)
-# pour $DOMAIN, et relaie les websockets de Streamlit sans configuration.
+# pour $DOMAIN.
 {$DOMAIN} {
 	encode zstd gzip
 
-	# Streamlit (ancienne interface) vit sous /classic ; tout le reste est
-	# servi par le nouveau site FastAPI. L'ordre compte : /classic d'abord.
-	# `handle` n'accepte qu'un seul matcher : plusieurs chemins passent par
-	# un matcher nommé (`handle /classic /classic/*` est refusé par Caddy).
-	@classic path /classic /classic/*
-	handle @classic {
-		reverse_proxy classic:8501
+	# Le site n'envoie que de petits formulaires (mots-clés, clé, question) :
+	# tout corps de requête plus gros est refusé avant d'atteindre l'app.
+	request_body {
+		max_size 1MB
 	}
+
+	# L'ancienne interface Streamlit (/classic) n'existe plus : ses anciens
+	# liens renvoient à l'accueil. `redir` n'accepte qu'un seul matcher, d'où
+	# deux directives (la racine seule, puis tout ce qui est en dessous).
+	redir /classic / permanent
+	redir /classic/* / permanent
+	# Ancien favori de la page Scraper de Streamlit.
+	redir /scraper /search permanent
+
 	handle {
 		reverse_proxy web:8000
 	}

@@ -30,19 +30,27 @@ toujours le même type de site (marketplace B2B), mais :
 ## Ce que fait le projet
 
 Pipeline de sourcing B2B : scrape une marketplace de produits/fournisseurs,
-valide les données, les stocke, puis permet de les explorer via une
-**application Streamlit unique** (`app.py`) — recherche en langage naturel +
-graphiques. Il n'y a plus de CLI ni de serveur MCP (retirés volontairement
-pour réduire l'ambition/complexité — voir section Historique des décisions).
+valide les données, les stocke, puis permet de les explorer via un
+**site FastAPI + Jinja2 + HTMX** (package `web/`) — recherche en langage
+naturel + graphiques. Il n'y a plus de CLI ni de serveur MCP (retirés
+volontairement pour réduire l'ambition/complexité — voir section Historique
+des décisions). Streamlit a lui aussi été retiré (2026-12-27) : `app.py`
+ne sert plus que de page « le site a déménagé » pour l'ancienne adresse
+Streamlit Cloud.
 
-L'app est multi-pages via `st.navigation` : **Accueil** (pitch + bannière de
-quota), **Explorer** (sélecteur de jeu de données + recherche en langage
-naturel + graphiques), **Scraper** (scraping en direct + jeu de démo —
-la clé ScrapingBee personnelle du visiteur est **obligatoire** pour
-scraper, pas de clé partagée sur le site : voir Historique des décisions,
-2026-09-06), **Aide** (guide d'onboarding : où trouver une clé ScrapingBee
-gratuite, comment les données sont organisées, mode d'emploi).
-Thème sombre (`.streamlit/config.toml`).
+Le site a 4 pages (`web/routes/`, templates dans `web/templates/`, site en
+anglais) : **Home** (pitch), **Explore** (sélecteur de jeu de données +
+recherche en langage naturel + graphiques), **Search** (scraping en direct
+page par page, relevé en arrière-plan, repli sur l'autre mode — la clé
+ScrapingBee personnelle du visiteur est **obligatoire**, gardée en mémoire
+serveur seulement, pas de clé partagée : voir Historique des décisions,
+2026-09-06 ; pastille « Credits used » dans la barre de navigation =
+crédits **consommés** comme sur le tableau de bord ScrapingBee, avec une
+petite jauge ambre dès 80 %, rouge dès 95 % ; estimation avant lancement
+avec « N / max used after this search » ; durée par page mesurée :
+~40 s en mode Results page, voir `SCRAPE_MODES`), **Help** (guide d'onboarding : où trouver une clé ScrapingBee
+gratuite, comment les données sont organisées, mode d'emploi). Thème clair
+(Inter, accent `#0f766e`).
 
 ## Stack technique
 
@@ -53,8 +61,9 @@ Thème sombre (`.streamlit/config.toml`).
   Syphoon a été retiré (service disparu) puis BrightData (CDP, Scraping
   Browser) a aussi été retiré le 2026-08-20 à la demande de l'utilisateur —
   ScrapingBee est maintenant le seul fournisseur de proxy. Chaque visiteur
-  doit fournir sa propre clé gratuite pour scraper (bouton "Scrape live"
-  désactivé sans clé) — pas de clé partagée/démo sur le site public, voir
+  doit fournir sa propre clé gratuite pour scraper (page Search : le
+  formulaire refuse de lancer un relevé sans clé ; la clé reste en mémoire
+  serveur, `web/keys.py`) — pas de clé partagée/démo sur le site public, voir
   Historique des décisions (2026-09-06).
 - **Parsing HTML** : `selectolax`
 - **Modèles/DB** : SQLModel + SQLAlchemy, backend SQLite uniquement
@@ -63,7 +72,7 @@ Thème sombre (`.streamlit/config.toml`).
   été retiré, voir Historique des décisions)
 - **Validation des données** : module maison déterministe (pas de LLM),
   voir section dédiée ci-dessous
-- **Interface** : Streamlit (`app.py`) — remplace l'ancien CLI Typer/Click
+- **Interface** : FastAPI + Jinja2 + HTMX (`web/main.py`, lancé par Uvicorn) — remplace l'ancien CLI Typer/Click puis l'app Streamlit ; `app.py` (Streamlit) = page « déménagé » seulement
 - **Recherche en langage naturel** : appel direct à l'API Groq
   (`sourcing_intel_cli/nl_search.py`), **pas** de génération/exécution de
   code arbitraire. Historique : utilisait `datahorse` (qui fait exactement
@@ -82,19 +91,19 @@ Thème sombre (`.streamlit/config.toml`).
   dans le prompt, sinon un filtre sur `country_name` devine `"China"` alors
   que les données stockent `"chine"` (minuscule, français — voir
   `utils_scrapping.country_name`), et retourne silencieusement zéro ligne.
-- **Visualisation** : ECharts, thème sombre — `chart_builder.py` construit
-  les dicts d'`option` ECharts (histogramme/barres/boîte à
+- **Visualisation** : ECharts 5.6.0, thème clair — `chart_builder.py`
+  construit les dicts d'`option` ECharts (histogramme/barres/boîte à
   moustaches/nuage de points/carte) au lieu de `plotly.express` (retiré).
-  `render_echarts_html()` (`chart_builder.py`) rend ces dicts en HTML brut
-  (echarts.js + son thème "dark" officiel chargés depuis un CDN, hash
-  vérifié via Subresource Integrity), affiché via
-  `st.components.v1.html()` — **pas** le package `streamlit-echarts`,
-  retiré le 2026-09-06 : son wrapper (épinglé à `0.4.0` pour une
-  incompatibilité antérieure, non liée) ne rendait plus aucune série de
-  données contre les versions récentes de Streamlit — reproduit avec un
-  graphique minimal sans rapport avec le code du projet, donc bug de la
-  librairie elle-même, pas du code. La 0.7.0 (dernière version) est pire
-  (rien ne s'affiche du tout). Voir Historique des décisions.
+  Côté site : `web/charts.py` (`light_option()` adapte l'option au thème
+  clair, `chart_context()` prépare le contexte du template), le template
+  `web/templates/_chart.html` embarque l'option en JSON dans un
+  `<script class="chart-data">`, et `web/static/js/charts.js` l'initialise
+  (idempotent, compatible avec les échanges de DOM d'HTMX, redimensionne les
+  graphiques). `echarts-5.6.0.min.js` et `htmx-2.0.4.min.js` sont **vendus**
+  dans `web/static/vendor/` (pas de CDN). `render_echarts_html()` de
+  `chart_builder.py` (rendu HTML brut pour Streamlit) n'est plus utilisé par
+  le site ; historique : le package `streamlit-echarts` avait été retiré le
+  2026-09-06 (ne dessinait plus aucune série sous Streamlit 1.61.1).
 - **Logs** : `loguru` ; **affichage terminal legacy** : `rich` (encore
   utilisé dans `proxies_providers.py` pour les messages de progression)
 
@@ -102,10 +111,25 @@ Thème sombre (`.streamlit/config.toml`).
 
 ```
 sourcing_intel_cli_project/
-├── app.py                          # Point d'entrée unique (Streamlit)
+├── app.py                          # Page « le site a déménagé » (Streamlit Cloud seulement)
+├── Dockerfile / deploy/            # Image + Caddy + docker-compose (un seul service `web`)
 ├── requirements.txt
+├── web/                            # Site FastAPI + Jinja2 + HTMX (jamais d'import streamlit)
+│   ├── main.py                     #   create_app() : middleware de session, routes, /health ;
+│   │                                 lifespan (préchauffe des graphiques Home + purge horaire des sessions)
+│   ├── rendering.py                #   moteur Jinja2, BASE_DIR, rendu partagé des templates
+│   ├── sessions.py                 #   session anonyme (cookie signé) + jeton CSRF
+│   ├── keys.py                     #   clé ScrapingBee du visiteur : mémoire serveur uniquement
+│   ├── jobs.py                     #   JobManager : relevés en arrière-plan, page par page
+│   ├── rate_limit.py               #   limiteur à fenêtre glissante, en mémoire
+│   ├── charts.py                   #   light_option() / chart_context() : options ECharts thème clair
+│   ├── datasets_web.py             #   jeux de données ouvrables par un visiteur (exemple + les siens)
+│   ├── routes/                     #   pages.py (Home, Help, world.json), explore.py, nl.py (questions),
+│   │                                 search.py (relevés en direct), credits.py (pastille + formulaire de clé)
+│   ├── templates/                  #   base.html, home/help/explore/search.html + fragments HTMX (_*.html)
+│   └── static/                     #   css/site.css, js/charts.js + explore.js, vendor/ (echarts, htmx)
 └── sourcing_intel_cli/
-    ├── __init__.py                  # Charge .env (ou st.secrets en repli) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
+    ├── __init__.py                  # Charge .env (ou st.secrets en repli, utile pour app.py sur Streamlit Cloud) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
     ├── nl_search.py                    # build_query_spec() (Groq, JSON mode) + apply_query_spec()
     │                                     (exécution pandas déterministe) + build_value_hints()
     ├── chart_builder.py                  # suggest_chart_type() + build_chart() : sélection de
@@ -133,9 +157,11 @@ sourcing_intel_cli_project/
     └── pays_data.json                         # Table de correspondance code pays -> nom complet
 ```
 
-**Important** : `app.py` importe `from sourcing_intel_cli.xxx import ...` —
-il doit donc rester au même niveau que le dossier `sourcing_intel_cli/`, pas
-dedans. Lancer avec `streamlit run app.py` depuis la racine du projet.
+**Important** : `web/` importe `from sourcing_intel_cli.xxx import ...` —
+il doit rester au même niveau que `sourcing_intel_cli/`. Lancer avec
+`python -m uvicorn web.main:app --port 8000` depuis la racine du projet.
+Le code web résout templates/statiques relativement à `Path(__file__)`,
+jamais au CWD.
 
 ## Modèle de données
 
@@ -158,7 +184,7 @@ pratique), `min_price`, `max_price`, `product_score`, `review_count`,
 
 **`short_name`** : les titres scrapés sont souvent de longues chaînes
 marketing (`product_naming.summarize_product_names`, appelé dans
-`app.py::_validate_and_insert` juste avant l'écriture en base). Résume via
+`ingest.ingest_batch` juste avant l'écriture en base). Résume via
 Groq (JSON mode, un seul appel batché pour tous les noms trop longs d'un
 scrape) ; si l'appel échoue ou que la réponse n'est pas fiable (manquante,
 vide, ou pas réellement plus courte que l'original), repli déterministe
@@ -172,20 +198,32 @@ fait un `ALTER TABLE` idempotent au démarrage si la colonne manque.
 ## Flux de données (bout en bout)
 
 Tout ce que produit un scrape en direct est namespacé sous
-`sessions/<session_id>/` (`session_id` généré par `app.py::_get_session_id()`,
-stocké dans `st.session_state`) — l'hébergement public reçoit plusieurs
+`sessions/<session_id>/` (`session_id` : 12 caractères hex dans le cookie de session signé,
+`web/sessions.py::session_id`) — l'hébergement public reçoit plusieurs
 visiteurs en même temps, donc sans cet espacement un visiteur pouvait voir
 les données scrapées par un autre ; voir
 `docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`
 pour le détail.
 
-1. `proxies_providers.py` scrape des pages HTML brutes → sauvegardées sur
-   disque via `html_to_disk.write_to_disk`, dans
-   `sessions/<session_id>/scraped_pages/<slug>/` (dossier dérivé de
-   `app.py` : `f"sessions/{session_id}/scraped_pages/{slug}"`, `slug` venant
-   de `datasets.slugify(keywords)`). Tout `sessions/` est gitignored en
+1. `proxies_providers.py` scrape les pages une par une, dans un thread du
+   gestionnaire de relevés (`web/jobs.py::JobManager`, 3 relevés max sur le
+   serveur, 1 par visiteur) ; chaque page est passée au callback `on_page`
+   puis sauvegardée via `ingest.ingest_page` → `html_to_disk.write_to_disk`,
+   dans `sessions/<session_id>/scraped_pages/<slug>/page_<n>/` (chemins
+   construits par `JobManager.start`, `slug` venant de
+   `datasets.slugify(keywords)`, plus un suffixe `.<mode>` (ex. `.search_api`) pour un relevé
+   relancé dans l'autre mode, qui a son propre jeu). **Relance des mêmes
+   mots-clés** : les pages vont d'abord dans un couple caché
+   `db/.staging_sourcing_intel_<slug>.sqlite` + `scraped_pages/.staging_<slug>/`
+   (jamais listé par `discover_databases`) ; à la première page **avec
+   produits**, `os.replace` remplace la base du jeu précédent, puis les pages
+   suivantes vont directement dans la vraie base. Un relevé qui n'a stocké
+   aucun produit (captcha page 1, clé refusée, échec) laisse l'ancien jeu
+   intact, déjà payé par le visiteur. Tout `sessions/` est gitignored en
    bloc, donc peu importe les mots-clés recherchés ou le visiteur, aucun
-   HTML scrapé ne finit committé par erreur
+   HTML scrapé ne finit committé par erreur ; la boucle de purge du site
+   (`web/main.py::_purge_loop`, toutes les heures) efface les sessions de
+   plus de 48 h, sauf celles qui ont un relevé en cours
 2. `scrape_from_disk.PageParser` relit ces fichiers HTML, extrait le JSON
    embarqué (`html_to_disk.json_hunter`), et produit des listes de
    `SupplierDict` / `ProductDict`
@@ -196,7 +234,7 @@ pour le détail.
    insèrent les lignes propres dans
    `sessions/<session_id>/db/sourcing_intel_<slug>.sqlite`, avec rollback +
    skip sur `IntegrityError` (doublon)
-5. `app.py` lit la base en lecture seule (`pandas.read_sql_query`, jamais
+5. `web/` lit la base en lecture seule (`pandas.read_sql_query`, jamais
    d'écriture depuis cette voie) pour les graphiques fixes et la recherche
    en langage naturel (`nl_search.build_query_spec`/`apply_query_spec`,
    graphique choisi par `chart_builder.build_chart`)
@@ -217,9 +255,9 @@ Règles déterministes, pas de jugement LLM :
   tous les champs booléens strictement `bool` ; tous les champs numériques
   non négatifs
 
-Produit un rapport (`QualityIssue`) affiché sur la page **Scraper** après
-chaque scraping (ou chargement du jeu de démo), et écrit sur disque via
-`write_quality_report` (`data_quality_report.json`).
+Produit un rapport (`QualityIssue`) écrit sur disque via
+`write_quality_report` (`sessions/<session_id>/data_quality_report.json`,
+réécrit à chaque page ingérée) ; le nouveau site ne l'affiche pas.
 
 ## Variables d'environnement (`.env` à la racine, non committé)
 
@@ -227,7 +265,21 @@ chaque scraping (ou chargement du jeu de démo), et écrit sur disque via
 SCRAPINGBEE_API_KEY=
 GROQ_API_KEY=
 LOGURU_LEVEL=CRITICAL
+WEB_SECRET_KEY=
+WEB_HTTPS_ONLY=1
 ```
+
+- `WEB_SECRET_KEY` signe les cookies de session du site (`web/main.py`).
+  **Obligatoire sur le serveur** (`/opt/pickmysupplier/deploy/.env`) : sans
+  elle, une clé aléatoire est tirée à chaque démarrage et tous les visiteurs
+  perdent leur session (et leur clé ScrapingBee) à chaque déploiement.
+  Générer avec `python -c "import secrets; print(secrets.token_hex(32))"`.
+  En local, optionnelle (avertissement dans les logs).
+- `WEB_HTTPS_ONLY=1` réserve le cookie de session au HTTPS : toujours `1` en
+  production, à laisser vide en local (http://localhost).
+- `SCRAPINGBEE_API_KEY` : filet de sécurité pour les tests locaux de
+  l'auteur seulement, **jamais** sur le serveur (voir Historique,
+  2026-09-06). Modèle du fichier serveur : `deploy/.env.example`.
 
 Sur un hébergement sans `.env` (ex. Streamlit Community Cloud), `SCRAPINGBEE_API_KEY`
 et `GROQ_API_KEY` peuvent aussi venir de `st.secrets` — voir le repli dans
@@ -241,9 +293,7 @@ et `GROQ_API_KEY` peuvent aussi venir de `st.secrets` — voir le repli dans
   `:return: ...`, `:rtype: ...` — tous les fichiers existants suivent ce
   format, le garder pour toute nouvelle fonction
 - **Type hints** sur les signatures de fonction
-- Logging via `loguru.logger`, pas de `print()` sauf dans `app.py` (Streamlit
-  a ses propres primitives d'affichage : `st.success`, `st.error`, etc. —
-  les utiliser plutôt que `print`/`rprint`)
+- Logging via `loguru.logger`, jamais de `print()`/`rprint`
 
 ## Tests et CI
 
@@ -270,23 +320,11 @@ le numéro, relancer `python -m pytest`, puis commit.
   etc.) n'a toujours pas été testé en conditions réelles au-delà de ce qui
   est documenté ici. **Considère tout le reste comme non validé jusqu'à
   preuve du contraire.**
-- **Graphiques ECharts qui ne s'affichaient plus, résolu le 2026-09-06** :
-  signalé par l'utilisateur en conditions réelles (pas juste le bac à
-  sable de test — vérifié à l'identique dans les deux). Cause confirmée :
-  le package `streamlit-echarts` (épinglé à `0.4.0`) ne rendait plus
-  aucune série de données contre le Streamlit installé (`1.61.1`) —
-  reproduit avec un graphique minimal hardcodé, sans rapport avec le code
-  du projet (axes affichés, séries jamais dessinées), donc bug de la
-  librairie/son bundle ECharts embarqué, pas du code de l'app. Deux pistes
-  écartées avant la solution retenue : `key=` explicite sur chaque
-  `st_echarts` (aucun effet), mise à jour vers `streamlit-echarts==0.7.0`
-  (pire — plus rien ne s'affiche du tout, confirme la note déjà présente
-  dans `requirements.txt` sur l'API "components v2"/`asset_dir` manquante).
-  Solution : `chart_builder.render_echarts_html()` contourne le wrapper
-  entièrement (HTML brut + echarts.js officiel + son thème "dark" officiel,
-  chargés depuis un CDN avec hash Subresource Integrity), affiché via
-  `st.components.v1.html()` — dépendance `streamlit-echarts` retirée de
-  `requirements.txt`.
+- **Purge des sessions** : `web/main.py` lance au démarrage puis toutes les
+  heures `cleanup_stale_sessions` (données de plus de 48 h supprimées), en
+  épargnant les sessions qui ont un relevé en cours
+  (`JobManager.running_session_ids`). Elle ne tourne pas si le site est
+  arrêté ; le `sessions/` du VPS est un volume Docker.
 
 ## Historique des décisions (pour éviter de revenir en arrière par erreur)
 
@@ -449,6 +487,32 @@ le numéro, relancer `python -m pytest`, puis commit.
   produit), l'app arrête à la page 1, explique, et propose un bouton
   « Retry with <autre mode> » ; si les deux ont échoué dans la session,
   elle ne propose plus rien et renvoie vers la démo.
+
+- **Sortie de Streamlit le 2026-12-27** — l'interface Streamlit
+  (`app.py`, ~980 lignes, `st.navigation`) a été remplacée par un site
+  FastAPI + Jinja2 + HTMX dans `web/`, migré page par page en PR :
+  #43 (socle + Home/Help/Explore ; Streamlit sert d'abord sous `/classic`
+  derrière Caddy) + #44 (correctif du matcher Caddy : `handle` n'accepte
+  qu'un seul chemin, il faut un matcher nommé), #45, #46 (cache busting
+  des fichiers statiques), puis la page Search et cette PR (retrait du
+  service `classic`, `/classic` et `/classic/*` redirigés vers `/` par
+  Caddy, `EXPOSE 8000` + `HEALTHCHECK` sur `/health`, doc à jour). La
+  logique métier de `sourcing_intel_cli/` est restée la même.
+  **`app.py` n'est pas supprimé** : l'ancienne adresse
+  `pickmysupplier.streamlit.app` (sur le CV de l'utilisateur) exécute
+  encore le `app.py` de `main` sur Streamlit Cloud, qui lit le
+  `requirements.txt` racine. `app.py` se réduit donc à `_render_moved_page`
+  (piloté par `MOVED_TO_URL`, `site_move.py`, repli sur
+  `https://pickmysupplier.com`), et `streamlit==1.61.1` reste épinglé
+  (avec `starlette==1.3.1` partagé). `.streamlit/config.toml` ne garde que
+  `showErrorDetails` (le thème sombre n'a plus d'objet). Les replis
+  `st.secrets` de `sourcing_intel_cli/__init__.py` restent (import protégé,
+  Streamlit Cloud n'a pas de `.env`) ; `web/` n'importe jamais streamlit
+  (testé). **Leçons** : (1) valider le Caddyfile avec le vrai binaire
+  `caddy` (`caddy validate`) avant de merger, un test de texte ne détecte
+  pas une syntaxe refusée ; (2) versionner les fichiers statiques
+  (`?v=<hash>`) sinon les navigateurs gardent l'ancien CSS/JS après un
+  déploiement.
 
 ## Prochaines étapes possibles (non commencées)
 

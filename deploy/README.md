@@ -7,10 +7,10 @@ contrairement à l'offre gratuite de Streamlit Community Cloud.
 ```
 Internet ──443──▶ Caddy (HTTPS, certificat Let's Encrypt auto)
                     │
-                    ├──▶ web      (nouveau site FastAPI, port 8000 interne) : tout sauf /classic
-                    └──▶ classic  (Streamlit, port 8501 interne)             : /classic*
+                    └──▶ web  (site FastAPI + Jinja2 + HTMX, port 8000 interne)
+                         /classic et /classic/* redirigent (301) vers /
 
-web et classic : même image Docker, mêmes volumes
+web
    ├─ volume sessions/  (données par visiteur, purgées après 48 h)
    └─ volume logs/
 ```
@@ -35,9 +35,9 @@ peut aussi être relancé à la main (« Run workflow » sur *Deploy*).
 
 | Fichier | Rôle |
 |---|---|
-| `Dockerfile` | Image unique des deux services (Python épinglé, utilisateur non-root ; commande par défaut = Uvicorn) |
-| `deploy/docker-compose.yml` | `web` + `classic` + Caddy, healthchecks, redémarrage automatique |
-| `deploy/caddy/Caddyfile` | HTTPS + reverse proxy (`/classic*` vers Streamlit, le reste vers `web`) |
+| `Dockerfile` | Image du service `web` (Python épinglé, utilisateur non-root, healthcheck `/health`, commande = Uvicorn) |
+| `deploy/docker-compose.yml` | `web` + Caddy, healthchecks, redémarrage automatique |
+| `deploy/caddy/Caddyfile` | HTTPS + reverse proxy vers `web` ; `/classic*` redirigé vers `/` |
 | `deploy/.env.example` | Modèle du `deploy/.env` du serveur (jamais committé) |
 | `deploy/setup-server.sh` | Préparation initiale du VPS (une seule fois) |
 | `deploy/deploy.sh` | Mise à jour, lancée par la GitHub Action |
@@ -53,9 +53,9 @@ démarrage et déconnecte tous les visiteurs à chaque déploiement.
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Le service Streamlit ancien s'appelle désormais `classic` (il s'appelait
-`app`) ; `docker compose up --remove-orphans` (déjà dans `deploy.sh`)
-supprime l'ancien conteneur `app` au premier déploiement.
+L'ancien service Streamlit (`app`, puis `classic`) n'existe plus ;
+`docker compose up --remove-orphans` (déjà dans `deploy.sh`) supprime son
+conteneur au premier déploiement.
 
 ## Sécurité
 

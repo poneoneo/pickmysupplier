@@ -133,6 +133,18 @@ class TestCleanupStaleSessions:
 
 		assert not old_session.exists()
 
+	def test_keep_protects_an_old_session(self, tmp_path):
+		old = tmp_path / "busy12"
+		f = old / "marker.txt"
+		f.parent.mkdir()
+		f.touch()
+		old_time = time.time() - 49 * 3600
+		os.utime(f, (old_time, old_time))
+
+		cleanup_stale_sessions(root=tmp_path, max_age_hours=48, keep={"busy12"})
+
+		assert old.exists()
+
 	def test_keeps_recent_session_dir(self, tmp_path):
 		recent_session = tmp_path / "recent456"
 		recent_session.mkdir()

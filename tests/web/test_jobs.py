@@ -479,3 +479,12 @@ def test_on_finish_error_is_swallowed(managers, tmp_path):
 	jm = managers(scraper=_fake_scraper(pages=1), sessions_root=tmp_path, on_finish=boom)
 	assert _run(jm, jm.start(S1, "earbuds", "api", 1, KEY)).state == "done"
 	assert _run(jm, jm.start(S1, "other", "api", 1, KEY)).state == "done"
+
+
+def test_running_session_ids_lists_only_running_jobs(managers, release, tmp_path):
+	jm = managers(scraper=_slow_scraper(release), sessions_root=tmp_path)
+	job = jm.start(S1, "wireless earbuds", "api", 1, KEY)
+	assert jm.running_session_ids() == {S1}
+	release.set()
+	_run(jm, job)
+	assert jm.running_session_ids() == set()

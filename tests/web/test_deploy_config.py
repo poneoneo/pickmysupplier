@@ -1,6 +1,7 @@
 """Vérifie la configuration de déploiement (lecture texte des fichiers)."""
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,28 +18,57 @@ def _read(relative: str) -> str:
 	return (ROOT / relative).read_text(encoding="utf-8")
 
 
-def test_caddy_routes_classic_then_web() -> None:
+def test_caddy_redirects_classic_to_home_then_serves_web() -> None:
 	c = _read("deploy/caddy/Caddyfile")
-	assert c.index("handle @classic") < c.index("reverse_proxy web:8000")
-	assert "@classic path /classic /classic/*" in c
-	assert "reverse_proxy classic:8501" in c
+	assert "redir /classic/* / permanent" in c
+	assert "redir /classic / permanent" in c
+	assert "classic:8501" not in c and "@classic" not in c
+	assert c.index("redir /classic") < c.index("reverse_proxy web:8000")
 	assert "Strict-Transport-Security" in c
 
 
-def test_compose_has_web_and_classic_with_healthchecks() -> None:
+def test_caddy_redirects_old_scraper_page_to_search() -> None:
+	c = _read("deploy/caddy/Caddyfile")
+	assert "\tredir /scraper /search permanent\n" in c.replace("\r\n", "\n")
+	assert c.index("redir /scraper") < c.index("reverse_proxy web:8000")
+
+
+def test_caddy_caps_request_bodies_inside_the_site_block() -> None:
+	c = _read("deploy/caddy/Caddyfile").replace("\r\n", "\n")
+	site = c[c.index("{$DOMAIN} {"):c.index("www.{$DOMAIN} {")]
+	assert re.search(r"\n\trequest_body \{\n\t\tmax_size 1MB\n\t\}\n", site)
+
+
+def test_caddyfile_has_no_typed_escape_sequences() -> None:
+	c = _read("deploy/caddy/Caddyfile")
+	assert not any(chr(92) + ch in c for ch in "nt")
+
+
+def test_compose_has_only_web_with_healthcheck() -> None:
 	y = _read("deploy/docker-compose.yml")
-	assert "baseUrlPath=classic" in y
-	assert "/classic/_stcore/health" in y
+	assert "  classic:" not in y
+	assert "streamlit" not in y.lower()
+	assert "8501" not in y
 	assert "localhost:8000/health" in y
-	assert y.count("sessions:/app/sessions") == 2
-	assert y.count("logs:/app/logs") == 2
+	assert y.count("sessions:/app/sessions") == 1
+	assert y.count("logs:/app/logs") == 1
 
 
-def test_dockerfile_defaults_to_uvicorn_without_global_healthcheck() -> None:
-	d = _read("Dockerfile")
-	assert "EXPOSE 8501 8000" in d
-	assert "HEALTHCHECK" not in d
-	assert "web.main:app" in d and "--forwarded-allow-ips=*" in d
+def test_dockerfile_defaults_to_uvicorn_with_health_check() -> None:
+	raw = _read("Dockerfile").replace("\r\n", "\n")
+	assert "EXPOSE 8000" in raw and "8501" not in raw
+	assert "web.main:app" in raw and "--forwarded-allow-ips=*" in raw
+	# Aucun backslash suivi de n/t (séquence d'échappement tapée par erreur).
+	assert not any(chr(92) + c in line for line in raw.splitlines() for c in "nt")
+	joined = raw.replace(chr(92) + "\n", " ")
+	instr = next(line for line in joined.splitlines() if line.startswith("HEALTHCHECK "))
+	tokens = instr[len("HEALTHCHECK "):].split()
+	while tokens[0].startswith("--"):
+		tokens.pop(0)
+	assert tokens[0] == "CMD"
+	args = json.loads(re.split(r"\sCMD\s", instr, maxsplit=1)[1])
+	assert args[:2] == ["python", "-c"]
+	assert "http://localhost:8000/health" in args[2]
 
 
 def test_env_example_never_lists_scrapingbee_key() -> None:
@@ -48,10 +78,29 @@ def test_env_example_never_lists_scrapingbee_key() -> None:
 	assert "WEB_HTTPS_ONLY=1" in e
 
 
-def test_streamlit_pages_have_stable_url_paths() -> None:
+def test_app_py_is_only_the_moved_page() -> None:
 	a = _read("app.py")
-	for path in ("explore", "scraper", "help"):
-		assert f'url_path="{path}"' in a
+	assert "st.navigation" not in a and "st.Page" not in a
+	assert "normalize_moved_to_url" in a and "pickmysupplier.com" in a
+	imported = {
+		line.split()[1].split(".")[0] if line.startswith(("import ", "from ")) else ""
+		for line in a.splitlines()
+	}
+	assert "web" not in imported
+	modules = {
+		line.split()[1] for line in a.splitlines() if line.startswith("from sourcing_intel_cli")
+	}
+	assert modules <= {"sourcing_intel_cli", "sourcing_intel_cli.site_move"}
+	assert len(a.splitlines()) < 80
+
+
+def test_web_package_never_imports_streamlit() -> None:
+	for path in (ROOT / "web").rglob("*.py"):
+		assert "streamlit" not in path.read_text(encoding="utf-8"), path
+
+
+def test_streamlit_kept_only_for_the_moved_page() -> None:
+	assert "streamlit==" in _read("requirements.txt")
 
 
 def test_deploy_script_switches_without_downtime() -> None:
@@ -68,11 +117,6 @@ def test_deploy_script_switches_without_downtime() -> None:
 	assert "--build" not in lines[cleanup]
 
 
-def test_classic_never_pulls_the_shared_image() -> None:
-	y = _read("deploy/docker-compose.yml")
-	assert "pull_policy: never" in y
-
-
 def test_dockerfile_cmd_is_valid_exec_form_json() -> None:
 	text = _read("Dockerfile").replace(chr(92) + chr(10), " ")
 	cmd = next(line for line in text.splitlines() if line.startswith("CMD "))
@@ -81,7 +125,7 @@ def test_dockerfile_cmd_is_valid_exec_form_json() -> None:
 	assert "--proxy-headers" in args
 
 
-def test_caddy_waits_for_healthy_backends() -> None:
+def test_caddy_waits_for_healthy_web() -> None:
 	y = _read("deploy/docker-compose.yml")
 	caddy = y[y.index("  caddy:"):]
-	assert caddy.count("condition: service_healthy") == 2
+	assert caddy.count("condition: service_healthy") == 1

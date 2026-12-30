@@ -1,11 +1,11 @@
 # Lancé sur le VPS par deploy/deploy.sh, en trois temps (bascule sans coupure) :
 #   1. up -d --build --wait         (démarre les nouveaux services ; Caddy attend qu'ils soient sains)
 #   2. caddy reload                 (Caddy pointe vers les nouveaux services)
-#   3. up -d --remove-orphans       (retire les anciens conteneurs, ex. `app`)
+#   3. up -d --remove-orphans       (retire les anciens conteneurs, ex. `app`, `classic`)
 # Variables lues dans deploy/.env (non committé, voir deploy/.env.example).
 
 services:
-  # Un seul build, une seule image : `web` la construit, `classic` la réutilise.
+  # Le site FastAPI (voir Dockerfile).
   web:
     build:
       context: ..
@@ -26,47 +26,14 @@ services:
       start_period: 30s
       retries: 3
 
-  # Ancienne interface Streamlit, servie sous /classic.
-  classic:
-    image: pickmysupplier:latest
-    # Image construite par `web` : ne jamais tenter de la télécharger.
-    pull_policy: never
-    restart: unless-stopped
-    env_file: .env
-    depends_on:
-      - web
-    volumes:
-      - sessions:/app/sessions
-      - logs:/app/logs
-    expose:
-      - "8501"
-    command:
-      - python
-      - -m
-      - streamlit
-      - run
-      - app.py
-      - --server.port=8501
-      - --server.address=0.0.0.0
-      - --server.headless=true
-      - --server.baseUrlPath=classic
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/classic/_stcore/health', timeout=4)"]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-      retries: 3
-
   caddy:
     image: caddy:2.10.2-alpine
     restart: unless-stopped
     # Long format : Caddy n'est recréé (avec le nouveau Caddyfile) qu'une fois
-    # web et classic en bonne santé. Si ce n'est jamais le cas, `up` échoue
+    # web en bonne santé. Si ce n'est jamais le cas, `up` échoue
     # avant de toucher à Caddy, et l'ancien Caddy continue de servir.
     depends_on:
       web:
-        condition: service_healthy
-      classic:
         condition: service_healthy
     ports:
       - "80:80"
