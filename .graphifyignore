@@ -1,0 +1,4 @@
+# Fichiers exclus du graphe de code (graphify) — même syntaxe que .gitignore.
+# Bibliothèques tierces minifiées servies par le site (HTMX, ECharts) :
+# elles ajoutent des centaines de symboles sans rapport avec le code du projet.
+web/static/vendor/
