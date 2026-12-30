@@ -15,7 +15,7 @@ import os
 import sqlite3
 import statistics
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -27,8 +27,14 @@ PERIODS: dict[str, int] = {"24h": 1, "7d": 7, "30d": 30, "90d": 90}
 DEFAULT_TIMEZONE = "America/Toronto"
 OPEN_WINDOW_S = 24 * 3600
 
-# Étapes d'échec : hors de l'entonnoir ordonné, exposées par ``funnel_failures``.
-FAILURE_STEPS: dict[str, tuple[str, ...]] = {"search": ("blocked",), "key": ("refused",)}
+# Étapes latérales : hors de l'entonnoir ordonné, exposées par ``funnel_failures``.
+FAILURE_STEPS: dict[str, tuple[str, ...]] = {
+	"search": ("blocked", "retried"),
+	"key": ("refused",),
+}
+# Échecs terminaux : une visite qui les atteint sans succès n'est pas un abandon (spec §5.1).
+TERMINAL_FAILURES: dict[str, tuple[str, ...]] = {"search": ("blocked",)}
+DEFAULT_PERIOD = "7d"
 # Fonctionnalités qui sont une page entière : leur temps est le temps visible sur la page.
 PAGE_FEATURES: dict[str, str] = {"search": "/search", "help": "/help"}
 # Fonctionnalités sans durée (comptage seulement).
@@ -79,8 +85,19 @@ def _safe(default: Callable[[], Any]) -> Callable:
 	return decorate
 
 
+def normalize_period(period: str | None) -> str:
+	"""Période valide : une clé inconnue retombe sur ``7d``.
+
+	:param period: clé de ``PERIODS`` (ou n'importe quoi)
+	:type period: str | None
+	:return: une clé de ``PERIODS``
+	:rtype: str
+	"""
+	return period if period in PERIODS else DEFAULT_PERIOD
+
+
 def _window(period: str, now: float) -> tuple[float, float, float]:
-	"""Bornes de la période et de la précédente.
+	"""Bornes de la période et de la précédente (période inconnue = ``7d``).
 
 	:param period: clé de ``PERIODS``
 	:type period: str
@@ -89,7 +106,7 @@ def _window(period: str, now: float) -> tuple[float, float, float]:
 	:return: (début précédent, début courant, now)
 	:rtype: tuple[float, float, float]
 	"""
-	length = PERIODS[period] * 86400
+	length = PERIODS[normalize_period(period)] * 86400
 	return now - 2 * length, now - length, now
 
 
@@ -111,9 +128,15 @@ def _visit_count(conn: sqlite3.Connection, start: float, end: float) -> int:
 
 
 def _event_count(
-	conn: sqlite3.Connection, feature: str, step: str, start: float, end: float
+	conn: sqlite3.Connection,
+	feature: str,
+	step: str,
+	start: float,
+	end: float,
+	*,
+	closed_end: bool = True,
 ) -> int:
-	"""Nombre de lignes d'une étape (visites existantes seulement) dans [start, end].
+	"""Nombre de lignes d'une étape (visites existantes seulement) dans [start, end] (ou [start, end[).
 
 	:param conn: connexion SQLite
 	:type conn: sqlite3.Connection
@@ -123,14 +146,17 @@ def _event_count(
 	:type step: str
 	:param start: début (inclus)
 	:type start: float
-	:param end: fin (incluse)
+	:param end: fin
 	:type end: float
+	:param closed_end: fin incluse
+	:type closed_end: bool
 	:return: nombre de lignes
 	:rtype: int
 	"""
+	op = "<=" if closed_end else "<"
 	return conn.execute(
 		"SELECT COUNT(*) FROM feature_events e JOIN visits v ON v.id = e.visit_id "
-		"WHERE e.feature = ? AND e.step = ? AND e.at >= ? AND e.at <= ?",
+		f"WHERE e.feature = ? AND e.step = ? AND e.at >= ? AND e.at {op} ?",
 		(feature, step, start, end),
 	).fetchone()[0]
 
@@ -156,30 +182,83 @@ def _status(conn: sqlite3.Connection, now: float) -> dict | None:
 	return None
 
 
-@_safe(
-	lambda: {
-		"visits": 0,
-		"visits_prev": 0,
-		"median_visit_ms": None,
-		"searches_started": 0,
-		"searches_blocked": 0,
-		"questions_asked": 0,
-		"questions_unanswered": 0,
-		"status": None,
-	}
+_OVERVIEW_KEYS = (
+	"median_visit_ms",
+	"searches_started",
+	"searches_blocked",
+	"questions_asked",
+	"questions_unanswered",
 )
+
+
+def _overview_block(
+	conn: sqlite3.Connection, start: float, end: float, *, closed_end: bool
+) -> dict:
+	"""Chiffres de la vue d'ensemble sur une fenêtre.
+
+	:param conn: connexion SQLite
+	:type conn: sqlite3.Connection
+	:param start: début (inclus)
+	:type start: float
+	:param end: fin
+	:type end: float
+	:param closed_end: fin incluse
+	:type closed_end: bool
+	:return: ``visits`` + les clés de ``_OVERVIEW_KEYS``
+	:rtype: dict
+	"""
+	op = "<=" if closed_end else "<"
+	durations = [
+		row[0]
+		for row in conn.execute(
+			f"SELECT visible_ms FROM visits WHERE started >= ? AND started {op} ?", (start, end)
+		)
+	]
+
+	def count(feature: str, step: str) -> int:
+		return _event_count(conn, feature, step, start, end, closed_end=closed_end)
+
+	asked = count("nl_question", "asked")
+	return {
+		"visits": len(durations),
+		"median_visit_ms": statistics.median(durations) if durations else None,
+		"searches_started": count("search", "started") + count("search", "retried"),
+		"searches_blocked": count("search", "blocked"),
+		"questions_asked": asked,
+		"questions_unanswered": max(asked - count("nl_question", "answered"), 0),
+	}
+
+
+def _empty_overview() -> dict:
+	"""Vue d'ensemble d'une base sans tables.
+
+	:return: zéros, médianes ``None``, ``status`` ``None``
+	:rtype: dict
+	"""
+	result: dict = {"visits": 0, "visits_prev": 0, "status": None}
+	for key in _OVERVIEW_KEYS:
+		result[key] = None if key == "median_visit_ms" else 0
+		result[f"{key}_prev"] = result[key]
+	return result
+
+
+@_safe(_empty_overview)
 def overview(conn: sqlite3.Connection, period: str, now: float) -> dict:
-	"""Chiffres clés de la vue d'ensemble.
+	"""Chiffres clés de la vue d'ensemble, chacun avec sa valeur de la période précédente (``*_prev``).
 
 	``median_visit_ms`` : médiane du temps visible des visites de la période (``None`` sans visite).
-	``searches_started`` / ``searches_blocked`` / ``questions_asked`` : nombre d'événements ``search:started``,
-	``search:blocked``, ``nl_question:asked`` rattachés à une visite connue. ``questions_unanswered`` : incidents
-	``nl_failed`` de la période. ``status`` : l'incident ``error`` le plus récent des dernières 24 h, sinon le
+	``searches_started`` : lignes ``search:started`` + ``search:retried`` (les deux lancent une recherche) ;
+	``searches_blocked`` : lignes ``search:blocked`` (sous-ensemble des précédentes) ; ``questions_asked`` :
+	lignes ``nl_question:asked`` ; ``questions_unanswered`` : ``asked`` - ``answered`` (lignes, minimum 0).
+	Toutes ces lignes sont rattachées à une visite connue ; l'unité est la recherche / la question, pas le
+	visiteur. Les clés ``*_prev`` (``visits_prev``, ``median_visit_ms_prev``, ``searches_started_prev``,
+	``searches_blocked_prev``, ``questions_asked_prev``, ``questions_unanswered_prev``) ont la même définition
+	sur la période précédente. ``status`` : l'incident ``error`` le plus récent des dernières 24 h, sinon le
 	``warning`` le plus récent, sinon ``None`` (dict ``kind``/``target``/``at``/``severity``).
 
 	:param conn: connexion SQLite
 	:type conn: sqlite3.Connection
-	:param period: clé de ``PERIODS``
+	:param period: clé de ``PERIODS`` (inconnue = ``7d``)
 	:type period: str
 	:param now: instant courant (secondes Unix)
 	:type now: float
@@ -187,26 +266,66 @@ def overview(conn: sqlite3.Connection, period: str, now: float) -> dict:
 	:rtype: dict
 	"""
 	prev_start, start, end = _window(period, now)
-	durations = [
-		row[0]
-		for row in conn.execute(
-			"SELECT visible_ms FROM visits WHERE started >= ? AND started <= ?", (start, end)
-		)
-	]
-	unanswered = conn.execute(
-		"SELECT COUNT(*) FROM incidents WHERE kind = 'nl_failed' AND at >= ? AND at <= ?",
-		(start, end),
-	).fetchone()[0]
-	return {
-		"visits": len(durations),
-		"visits_prev": _visit_count(conn, prev_start, start),
-		"median_visit_ms": statistics.median(durations) if durations else None,
-		"searches_started": _event_count(conn, "search", "started", start, end),
-		"searches_blocked": _event_count(conn, "search", "blocked", start, end),
-		"questions_asked": _event_count(conn, "nl_question", "asked", start, end),
-		"questions_unanswered": unanswered,
-		"status": _status(conn, now),
-	}
+	result = _overview_block(conn, start, end, closed_end=True)
+	previous = _overview_block(conn, prev_start, start, closed_end=False)
+	result["visits_prev"] = previous["visits"]
+	for key in _OVERVIEW_KEYS:
+		result[f"{key}_prev"] = previous[key]
+	result["status"] = _status(conn, now)
+	return result
+
+
+def _bucket_ids(period: str, start: float, end: float, tz: ZoneInfo) -> list[Any]:
+	"""Identifiants des seaux : jours locaux (``date``) ou heures UTC (``int``, ``24h``).
+
+	Les heures sont identifiées par leur instant UTC, jamais par l'heure locale : deux datetimes
+	aware du même fuseau sont égaux à l'heure murale près (``fold`` ignoré), donc les clés de dict
+	fusionneraient les deux heures 01:00 du jour de retour à l'heure normale.
+
+	:param period: clé de ``PERIODS`` valide
+	:type period: str
+	:param start: début de période
+	:type start: float
+	:param end: fin de période
+	:type end: float
+	:param tz: fuseau du propriétaire
+	:type tz: ZoneInfo
+	:return: les identifiants dans l'ordre chronologique
+	:rtype: list[int | date]
+	"""
+	if period == "24h":
+		return list(range(int(start // 3600), int(end // 3600) + 1))
+	first = datetime.fromtimestamp(start, tz).date()
+	last = datetime.fromtimestamp(end, tz).date()
+	return [first + timedelta(days=i) for i in range((last - first).days + 1)]
+
+
+def _bucket_of(period: str, ts: float, tz: ZoneInfo) -> Any:
+	"""Identifiant du seau d'un instant (même type que ``_bucket_ids``).
+
+	:param period: clé de ``PERIODS`` valide
+	:type period: str
+	:param ts: instant (secondes Unix)
+	:type ts: float
+	:param tz: fuseau du propriétaire
+	:type tz: ZoneInfo
+	:return: l'heure UTC (``24h``) ou le jour local
+	:rtype: int | date
+	"""
+	return int(ts // 3600) if period == "24h" else datetime.fromtimestamp(ts, tz).date()
+
+
+def _bucket_label(bucket: Any, tz: ZoneInfo) -> Any:
+	"""Étiquette publique d'un seau : ``date`` locale, ou ``datetime`` aware au début de l'heure.
+
+	:param bucket: identifiant de ``_bucket_ids``
+	:type bucket: int | date
+	:param tz: fuseau du propriétaire
+	:type tz: ZoneInfo
+	:return: l'étiquette
+	:rtype: datetime | date
+	"""
+	return datetime.fromtimestamp(bucket * 3600, tz) if isinstance(bucket, int) else bucket
 
 
 @_safe(list)
@@ -216,10 +335,10 @@ def visits_per_day(
 	"""Visites par jour local (``7d``/``30d``/``90d``) ou par heure locale (``24h``).
 
 	Pour ``7d``/``30d``/``90d`` : un seau par jour calendrier de ``tz`` (``date``), du jour du début de période
-	(partiel) au jour de ``now``, jours vides à 0, ordre chronologique. Pour ``24h`` : 24 seaux horaires
-	(``datetime`` aware dans ``tz``), les 24 dernières heures se terminant à l'heure courante (l'heure partielle
-	la plus ancienne n'est pas affichée) ; l'heure est découpée sur l'instant UTC, donc un jour de changement
-	d'heure ne double ni ne perd aucun seau.
+	(partiel) au jour de ``now``, jours vides à 0, ordre chronologique. Pour ``24h`` : 25 seaux horaires
+	(``datetime`` aware dans ``tz``), de l'heure (partielle) du début de période à l'heure courante, pour que le
+	total égale ``overview.visits`` ; l'heure est découpée sur l'instant UTC, donc un jour de changement d'heure
+	ne double ni ne perd aucun seau. Une période inconnue vaut ``7d``.
 
 	:param conn: connexion SQLite
 	:type conn: sqlite3.Connection
@@ -232,37 +351,25 @@ def visits_per_day(
 	:return: liste (seau, nombre de visites)
 	:rtype: list[tuple[datetime | date, int]]
 	"""
+	period = normalize_period(period)
 	_prev, start, end = _window(period, now)
-	stamps = [
-		row[0]
-		for row in conn.execute(
-			"SELECT started FROM visits WHERE started >= ? AND started <= ?", (start, end)
-		)
-	]
-	if period == "24h":
-		last_hour = int(end // 3600)
-		slots = list(range(last_hour - 23, last_hour + 1))
-		hour_counts = dict.fromkeys(slots, 0)
-		for ts in stamps:
-			key = int(ts // 3600)
-			if key in hour_counts:
-				hour_counts[key] += 1
-		return [(datetime.fromtimestamp(slot * 3600, tz), hour_counts[slot]) for slot in slots]
-	first = datetime.fromtimestamp(start, tz).date()
-	last = datetime.fromtimestamp(end, tz).date()
-	day_counts = dict.fromkeys(
-		(first + timedelta(days=i) for i in range((last - first).days + 1)), 0
-	)
-	for ts in stamps:
-		day_counts[datetime.fromtimestamp(ts, tz).date()] += 1
-	return list(day_counts.items())
+	counts = dict.fromkeys(_bucket_ids(period, start, end, tz), 0)
+	for (ts,) in conn.execute(
+		"SELECT started FROM visits WHERE started >= ? AND started <= ?", (start, end)
+	):
+		counts[_bucket_of(period, ts, tz)] += 1
+	return [(_bucket_label(bucket, tz), n) for bucket, n in counts.items()]
 
 
 @_safe(list)
 def incidents_timeline(
 	conn: sqlite3.Connection, period: str, now: float, tz: ZoneInfo
 ) -> list[dict]:
-	"""Incidents par jour local, type et gravité (repères sur la courbe des visites).
+	"""Incidents par seau, type et gravité (repères sur la courbe des visites).
+
+	Même seaux et même type de clé que ``visits_per_day`` (``date`` locale, ou ``datetime`` horaire pour
+	``24h``), dans la clé ``day``. Les incidents ``info`` sont exclus, sauf ``app_started`` (marqueur de
+	déploiement).
 
 	:param conn: connexion SQLite
 	:type conn: sqlite3.Connection
@@ -272,19 +379,22 @@ def incidents_timeline(
 	:type now: float
 	:param tz: fuseau du propriétaire
 	:type tz: ZoneInfo
-	:return: dicts ``day`` (date locale), ``kind``, ``severity``, ``count``, triés par jour puis type
+	:return: dicts ``day``, ``kind``, ``severity``, ``count``, triés par seau puis type
 	:rtype: list[dict]
 	"""
+	period = normalize_period(period)
 	_prev, start, end = _window(period, now)
-	counts: dict[tuple[date, str, str], int] = {}
+	counts: dict[tuple[Any, str, str], int] = {}
 	for at, kind, severity in conn.execute(
-		"SELECT at, kind, severity FROM incidents WHERE at >= ? AND at <= ?", (start, end)
+		"SELECT at, kind, severity FROM incidents WHERE at >= ? AND at <= ? "
+		"AND (severity != 'info' OR kind = 'app_started')",
+		(start, end),
 	):
-		key = (datetime.fromtimestamp(at, tz).date(), kind, severity)
+		key = (_bucket_of(period, at, tz), kind, severity)
 		counts[key] = counts.get(key, 0) + 1
 	return [
-		{"day": day, "kind": kind, "severity": severity, "count": count}
-		for (day, kind, severity), count in sorted(counts.items())
+		{"day": _bucket_label(bucket, tz), "kind": kind, "severity": severity, "count": count}
+		for (bucket, kind, severity), count in sorted(counts.items())
 	]
 
 
@@ -505,7 +615,7 @@ def funnel_failures(
 	:type now: float
 	:param feature: clé de ``FEATURES``
 	:type feature: str
-	:return: (étape d'échec, visites distinctes), vide sans étape d'échec
+	:return: (étape latérale, visites distinctes) : ``search`` -> blocked, retried ; ``key`` -> refused ; sinon vide
 	:rtype: list[tuple[str, int]]
 	"""
 	if feature not in FEATURES:
@@ -565,16 +675,20 @@ def _avg_ms(conn: sqlite3.Connection, feature: str, start: float, end: float) ->
 		).fetchone()
 	else:
 		row = conn.execute(
-			"SELECT AVG(span) FROM (SELECT (MAX(e.at) - MIN(e.at)) * 1000.0 AS span FROM feature_events e "
-			"JOIN visits v ON v.id = e.visit_id WHERE e.feature = ? AND e.at >= ? AND e.at <= ? "
-			"GROUP BY e.visit_id HAVING COUNT(*) >= 2)",
+			"SELECT AVG(span) FROM (SELECT MIN((MAX(e.at) - MIN(e.at)) * 1000.0, v.visible_ms) AS span "
+			"FROM feature_events e JOIN visits v ON v.id = e.visit_id "
+			"WHERE e.feature = ? AND e.at >= ? AND e.at <= ? "
+			"GROUP BY e.visit_id, v.visible_ms HAVING COUNT(*) >= 2)",
 			(feature, start, end),
 		).fetchone()
 	return None if row[0] is None else float(row[0])
 
 
 def _abandon_rate(conn: sqlite3.Connection, feature: str, start: float, end: float) -> float | None:
-	"""``1 - succès / début`` ; ``None`` sans entonnoir ou sans début.
+	"""Part des visites qui ont commencé sans réussir ni échouer (``None`` sans entonnoir ou sans début).
+
+	Numérateur : visites ayant la première étape, sans l'étape de succès ni un échec terminal
+	(``TERMINAL_FAILURES``, ex. ``search:blocked``) ; dénominateur : visites ayant la première étape.
 
 	:param conn: connexion SQLite
 	:type conn: sqlite3.Connection
@@ -595,7 +709,12 @@ def _abandon_rate(conn: sqlite3.Connection, feature: str, start: float, end: flo
 	began = by_step.get(steps[0], set())
 	if not began:
 		return None
-	return 1 - len(began & by_step.get(success, set())) / len(began)
+	succeeded = began & by_step.get(success, set())
+	failed: set[str] = set()
+	for step in TERMINAL_FAILURES.get(feature, ()):
+		failed |= by_step.get(step, set())
+	failed = (failed & began) - succeeded
+	return (len(began) - len(succeeded) - len(failed)) / len(began)
 
 
 @_safe(list)
@@ -605,10 +724,11 @@ def features_table(conn: sqlite3.Connection, period: str, now: float) -> list[di
 	Définitions (spec §5.1) : ``visitors`` = visites distinctes ayant au moins une étape de la fonctionnalité.
 	``avg_ms`` : pour ``search`` et ``help`` (pages entières), temps visible sur ``/search`` / ``/help``, sommé
 	par visite puis moyenné sur les visites ayant vu la page ; pour les fonctionnalités dans une page, pour
-	chaque visite l'écart entre sa première et sa dernière étape de la fonctionnalité (en ms), moyenné sur les
-	visites ayant au moins 2 étapes ; ``None`` pour ``csv_export`` ou sans donnée. ``abandon_rate`` = 1 - (visites
-	ayant la première étape ET l'étape de succès) / (visites ayant la première étape), ``None`` sans entonnoir
-	(une seule étape) ou sans début. ``delta`` = variation relative des visiteurs vs la période précédente
+	chaque visite ``MIN((dernière étape - première étape) * 1000, visible_ms de la visite)`` (l'écart ne peut pas
+	dépasser le temps visible de la visite), moyenné sur les visites ayant au moins 2 lignes d'étape ; ``None``
+	pour ``csv_export`` ou sans donnée. ``abandon_rate`` = (visites ayant la première étape, sans succès ni échec
+	terminal comme ``search:blocked``) / (visites ayant la première étape), ``None`` sans entonnoir (une seule
+	étape) ou sans début. ``delta`` = variation relative des visiteurs vs la période précédente
 	(0.25 = +25 %), ``None`` si la période précédente n'en avait aucun.
 
 	:param conn: connexion SQLite

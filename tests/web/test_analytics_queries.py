@@ -88,12 +88,15 @@ def test_empty_days_are_zero_and_chronological(conn):
 	assert [n for _, n in series].count(0) == len(series) - 1
 
 
-def test_24h_has_24_hourly_buckets(conn):
+def test_24h_has_25_hourly_buckets_including_partial_oldest(conn):
 	add_visit(conn, 1, NOW - 1800)
+	add_visit(conn, 2, NOW - 86400 + 60)  # dans l'heure partielle la plus ancienne
 	series = queries.visits_per_day(conn, "24h", NOW, TORONTO)
-	assert len(series) == 24
+	assert len(series) == 25
 	assert all(isinstance(bucket, datetime) for bucket, _ in series)
 	assert series[-1][1] + series[-2][1] == 1
+	assert series[0][1] == 1
+	assert sum(n for _, n in series) == queries.overview(conn, "24h", NOW)["visits"] == 2
 
 
 def test_dst_fall_back_day_is_not_doubled(conn):
@@ -110,7 +113,8 @@ def test_dst_fall_back_day_is_not_doubled(conn):
 	assert dict(series)[date(2026, 11, 1)] == 2
 	assert sum(n for _, n in series) == 2
 	hourly = queries.visits_per_day(conn, "24h", first + 3600 * 5, TORONTO)
-	assert len(hourly) == 24
+	assert len(hourly) == 25
+	assert len({b.timestamp() for b, _ in hourly}) == 25  # les deux 01:00 restent distincts
 	assert sum(n for _, n in hourly) == 2
 
 
@@ -155,16 +159,19 @@ def test_failures_excluded_from_funnel(conn):
 	for step in ("opened", "started", "blocked"):
 		add_step(conn, 1, "search", step, NOW - 100)
 	add_step(conn, 2, "search", "blocked", NOW - 100)
+	add_step(conn, 2, "search", "retried", NOW - 90)
 	names = [s for s, _ in queries.funnel(conn, "7d", NOW, "search")]
 	assert "blocked" not in names
-	assert queries.funnel_failures(conn, "7d", NOW, "search") == [("blocked", 2)]
+	assert "retried" not in names
+	assert names[-1] == "done"
+	assert queries.funnel_failures(conn, "7d", NOW, "search") == [("blocked", 2), ("retried", 1)]
 	assert queries.funnel_failures(conn, "7d", NOW, "key") == [("refused", 0)]
 	assert queries.funnel_failures(conn, "7d", NOW, "help") == []
 
 
 def test_avg_ms_in_page_and_whole_page_features(conn):
-	add_visit(conn, 1, NOW - 3600)
-	add_visit(conn, 2, NOW - 3600)
+	add_visit(conn, 1, NOW - 3600, visible_ms=60_000)
+	add_visit(conn, 2, NOW - 3600, visible_ms=60_000)
 	add_step(conn, 1, "nl_question", "opened", NOW - 200)
 	add_step(conn, 1, "nl_question", "asked", NOW - 190)
 	add_step(conn, 2, "nl_question", "opened", NOW - 100)  # une seule étape : ignorée
@@ -307,3 +314,93 @@ def test_admin_timezone_default_and_invalid(monkeypatch):
 	assert str(queries.admin_timezone()) == "Europe/Paris"
 	monkeypatch.setenv("ADMIN_TIMEZONE", "Nowhere/Land")
 	assert str(queries.admin_timezone()) == "America/Toronto"
+
+
+def _row(conn, feature, period="7d"):
+	return {r["feature"]: r for r in queries.features_table(conn, period, NOW)}[feature]
+
+
+def test_blocked_search_is_a_failure_not_an_abandon(conn):
+	for n in range(4):
+		add_visit(conn, n, NOW - 3600)
+		add_step(conn, n, "search", "opened", NOW - 500)
+	add_step(conn, 0, "search", "blocked", NOW - 400)  # échec
+	add_step(conn, 1, "search", "done", NOW - 400)  # succès
+	add_step(conn, 2, "search", "blocked", NOW - 400)  # bloquée puis réussie
+	add_step(conn, 2, "search", "done", NOW - 300)
+	# visite 3 : ouverte seulement -> seul vrai abandon
+	assert _row(conn, "search")["abandon_rate"] == pytest.approx(1 / 4)
+
+
+def test_searches_started_includes_retries_and_blocked_is_subset(conn):
+	add_visit(conn, 1, NOW - 3600)
+	for step in ("started", "blocked", "retried", "blocked"):
+		add_step(conn, 1, "search", step, NOW - 100)
+	result = queries.overview(conn, "7d", NOW)
+	assert result["searches_started"] == 2
+	assert result["searches_blocked"] == 2
+
+
+def test_questions_unanswered_is_asked_minus_answered(conn):
+	add_visit(conn, 1, NOW - 3600)
+	for step in ("asked", "asked", "asked", "answered"):
+		add_step(conn, 1, "nl_question", step, NOW - 100)
+	result = queries.overview(conn, "7d", NOW)
+	assert result["questions_asked"] == 3
+	assert result["questions_unanswered"] == 2
+	add_step(conn, 1, "nl_question", "answered", NOW - 90)
+	add_step(conn, 1, "nl_question", "answered", NOW - 80)
+	assert queries.overview(conn, "7d", NOW)["questions_unanswered"] == 0  # jamais négatif
+
+
+def test_24h_incident_timeline_uses_hourly_keys(conn):
+	add_incident(conn, NOW - 1800, "server_error", "error", "/x")
+	timeline = queries.incidents_timeline(conn, "24h", NOW, TORONTO)
+	slots = [bucket for bucket, _ in queries.visits_per_day(conn, "24h", NOW, TORONTO)]
+	assert len(timeline) == 1
+	assert isinstance(timeline[0]["day"], datetime)
+	assert timeline[0]["day"] in slots
+
+
+def test_timeline_keeps_only_app_started_among_info(conn):
+	add_incident(conn, NOW - 100, "app_started", "info", "app")
+	add_incident(conn, NOW - 100, "rate_limited", "info", "/t")
+	add_incident(conn, NOW - 100, "key_refused", "warning", "credits")
+	kinds = {e["kind"] for e in queries.incidents_timeline(conn, "7d", NOW, TORONTO)}
+	assert kinds == {"app_started", "key_refused"}
+
+
+def test_in_page_avg_ms_is_capped_by_visit_visible_time(conn):
+	add_visit(conn, 1, NOW - 3600, visible_ms=3000)
+	add_step(conn, 1, "nl_question", "opened", NOW - 1000)
+	add_step(conn, 1, "nl_question", "asked", NOW - 100)  # 900 s d'écart, 3 s visibles
+	assert _row(conn, "nl_question")["avg_ms"] == pytest.approx(3000)
+
+
+def test_unknown_period_falls_back_to_7d(conn):
+	add_visit(conn, 1, NOW - 3 * DAY)
+	assert queries.normalize_period("bogus") == "7d"
+	assert queries.normalize_period("30d") == "30d"
+	assert queries.overview(conn, "bogus", NOW) == queries.overview(conn, "7d", NOW)
+	assert queries.visits_per_day(conn, "bogus", NOW, TORONTO) == queries.visits_per_day(
+		conn, "7d", NOW, TORONTO
+	)
+	assert queries.top_pages(conn, "bogus", NOW) == []
+
+
+def test_overview_previous_period_figures(conn):
+	add_visit(conn, 1, NOW - DAY, visible_ms=1000)
+	add_visit(conn, 2, NOW - 9 * DAY, visible_ms=4000)
+	add_visit(conn, 3, NOW - 9 * DAY, visible_ms=8000)
+	add_step(conn, 1, "search", "started", NOW - DAY)
+	for step in ("started", "blocked", "retried"):
+		add_step(conn, 2, "search", step, NOW - 9 * DAY)
+	for step in ("asked", "asked", "answered"):
+		add_step(conn, 3, "nl_question", step, NOW - 9 * DAY)
+	result = queries.overview(conn, "7d", NOW)
+	assert (result["visits"], result["visits_prev"]) == (1, 2)
+	assert (result["median_visit_ms"], result["median_visit_ms_prev"]) == (1000, 6000)
+	assert (result["searches_started"], result["searches_started_prev"]) == (1, 2)
+	assert (result["searches_blocked"], result["searches_blocked_prev"]) == (0, 1)
+	assert (result["questions_asked"], result["questions_asked_prev"]) == (0, 2)
+	assert (result["questions_unanswered"], result["questions_unanswered_prev"]) == (0, 1)
