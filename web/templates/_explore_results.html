@@ -29,7 +29,7 @@
 {% if not rows %}
 <p class="empty">No offer matches these filters. Try a larger quantity or a lower minimum rating.</p>
 {% else %}
-<div class="pick-grid" data-feature-shown="explore_filters:cards_shown best_picks:shown">
+<div class="pick-grid" data-feature-shown="{% if oob %}explore_filters:cards_shown {% endif %}best_picks:shown">
 	{% for p in picks %}
 	<article class="card pick" data-feature="best_picks" data-step="opened">
 		<h3>{{ p.label }}</h3>

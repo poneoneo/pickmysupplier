@@ -35,13 +35,17 @@
 			return out;
 		}
 
-		var memoryStore = {};
 		function readStore(key) {
-			try { return window.sessionStorage.getItem(key); } catch (e) { return memoryStore[key] || null; }
+			try { return window.sessionStorage.getItem(key); } catch (e) { return null; }
 		}
 		function writeStore(key, value) {
-			try { window.sessionStorage.setItem(key, value); } catch (e) { memoryStore[key] = value; }
+			try { window.sessionStorage.setItem(key, value); } catch (e) { /* ignore */ }
 		}
+
+		// Without a working sessionStorage a visit could not be told apart across pages: measure nothing.
+		try {
+			window.sessionStorage.getItem('pms_visit');
+		} catch (e) { return; }
 
 		var visitId = readStore('pms_visit');
 		if (!/^[0-9a-f]{32}$/.test(visitId || '')) {
@@ -102,12 +106,10 @@
 
 		// Visible time since the last beat.
 		var visibleSince = document.visibilityState === 'visible' ? Date.now() : null;
-		var accumulated = 0;
 
 		function pushBeat() {
 			var now = Date.now();
-			var ms = accumulated + (visibleSince === null ? 0 : now - visibleSince);
-			accumulated = 0;
+			var ms = visibleSince === null ? 0 : now - visibleSince;
 			if (visibleSince !== null) { visibleSince = now; }
 			ms = Math.min(Math.round(ms), MAX_BEAT_MS);
 			if (ms > 0) { queue.push({ t: 'beat', path: path, ms: ms }); }
@@ -135,29 +137,52 @@
 			flush();
 		});
 
-		// Clicked steps: "changed" listens to change events, every other step to clicks.
+		// Interaction steps. "changed" listens to input/change events, "opened" to click/focusin,
+		// submit-type steps to a validated submit (a submit blocked by native validation never fires it),
+		// everything else to clicks.
+		var SUBMIT_STEPS = { asked: 1, started: 1, added: 1, retried: 1 };
 		var done = {};
+		function record(node) {
+			var feature = node.getAttribute('data-feature');
+			var step = node.getAttribute('data-step');
+			if (ONCE_STEPS[step]) {
+				if (done[feature + ':' + step]) { return; }
+				done[feature + ':' + step] = true;
+			}
+			pushStep(feature, step);
+		}
 		function onInteraction(kind) {
 			return function (event) {
 				try {
 					var node = event.target && event.target.closest ? event.target.closest('[data-feature][data-step]') : null;
 					if (!node) { return; }
-					var feature = node.getAttribute('data-feature');
 					var step = node.getAttribute('data-step');
-					if ((step === 'changed') !== (kind === 'change')) { return; }
-					if (ONCE_STEPS[step]) {
-						if (done[feature + ':' + step]) { return; }
-						done[feature + ':' + step] = true;
-					}
-					pushStep(feature, step);
+					var wanted = step === 'changed' ? (kind === 'change' || kind === 'input')
+						: (step === 'opened' ? (kind === 'click' || kind === 'focusin')
+						: (!SUBMIT_STEPS[step] && kind === 'click'));
+					if (wanted) { record(node); }
 				} catch (e) { /* ignore */ }
 			};
 		}
 		document.addEventListener('click', onInteraction('click'));
 		document.addEventListener('change', onInteraction('change'));
+		document.addEventListener('input', onInteraction('input'));
+		document.addEventListener('focusin', onInteraction('focusin'));
+		document.addEventListener('submit', function (event) {
+			try {
+				var form = event.target;
+				var node = event.submitter && event.submitter.closest ? event.submitter.closest('[data-feature][data-step]') : null;
+				if (!node && form && form.querySelector) { node = form.querySelector('[type=submit][data-feature][data-step]'); }
+				if (!node && form && form.id) { node = document.querySelector('[type=submit][form="' + form.id + '"][data-feature][data-step]'); }
+				if (node && SUBMIT_STEPS[node.getAttribute('data-step')]) { record(node); }
+			} catch (e) { /* ignore */ }
+		});
 
 		// Shown steps: elements marked data-feature-shown="feature:step [feature:step ...]",
-		// reported once per element (an HTMX swap inserts new elements, so it reports again).
+		// reported once per element. Only result steps may repeat after a new result; every other
+		// shown step is sent at most once per page load.
+		var REPEATABLE = { 'explore_filters:cards_shown': 1, 'best_picks:shown': 1, 'nl_question:chart_shown': 1 };
+		var shownDone = {};
 		var seen = typeof WeakSet === 'function' ? new WeakSet() : null;
 		function scanShown() {
 			try {
@@ -170,7 +195,12 @@
 					var tokens = nodes[i].getAttribute('data-feature-shown').split(/\s+/);
 					for (var j = 0; j < tokens.length; j++) {
 						var parts = tokens[j].split(':');
-						if (parts.length === 2 && parts[0] && parts[1]) { pushStep(parts[0], parts[1]); }
+						if (parts.length !== 2 || !parts[0] || !parts[1]) { continue; }
+						if (!REPEATABLE[tokens[j]]) {
+							if (shownDone[tokens[j]]) { continue; }
+							shownDone[tokens[j]] = true;
+						}
+						pushStep(parts[0], parts[1]);
 					}
 				}
 			} catch (e) { /* ignore */ }
