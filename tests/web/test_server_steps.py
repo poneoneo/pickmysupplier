@@ -1,5 +1,6 @@
 """Étapes et incidents que seul le serveur voit (relevés, questions, clé, limites)."""
 
+import re
 import threading
 from pathlib import Path
 
@@ -87,8 +88,6 @@ def _run_search(client, headers=HEADERS, pages: str = "1", mode: str = "html"):
 		data={"keywords": KEYWORDS, "mode": mode, "pages": pages, "csrf_token": client.csrf},
 		headers={"HX-Request": "true", **headers},
 	)
-	import re
-
 	job_id = re.search(r"/search/jobs/([0-9a-f]+)/progress", response.text).group(1)
 	final = search.job_manager.wait(job_id, timeout=10)
 	assert final is not None and final.state != "running"
@@ -263,3 +262,28 @@ def test_nothing_sensitive_is_ever_stored(client, scraper):
 	_run_search(client)
 	text = _everything_stored()
 	assert KEY not in text and KEYWORDS not in text and "secretword" not in text
+
+
+def test_refused_key_is_reported_once_until_a_new_key_is_stored(client, monkeypatch):
+	def refuse(key):
+		raise ScrapingBeeKeyError("x", reason="invalid")
+
+	monkeypatch.setattr("web.routes.credits.fetch_credit_balance", refuse)
+	client.post("/key", data={"api_key": KEY, "csrf_token": client.csrf})
+	for _ in range(3):
+		client.get("/credits", headers=HEADERS)
+	assert _steps() == [(VID, "key", "refused")]
+	assert [i[0] for i in _incidents()] == ["key_refused"]
+	client.post("/key", data={"api_key": "ANOTHERKEY123", "csrf_token": client.csrf})
+	client.get("/credits", headers=HEADERS)
+	client.get("/credits", headers=HEADERS)
+	assert _steps() == [(VID, "key", "refused")] * 2
+	assert [i[0] for i in _incidents()] == ["key_refused"] * 2
+
+
+def test_search_without_products_stores_search_failed(client, scraper):
+	search.job_manager._scraper = lambda **kw: kw["on_page"](1, "<html></html>")
+	final = _run_search(client)
+	assert final.state == "no_products"
+	assert _steps() == []
+	assert _incidents() == [("search_failed", "error", "html", "No products in the pages read")]

@@ -145,6 +145,8 @@ def _record_job_analytics(job: Job) -> None:
 		analytics.incident("search_blocked", "warning", failed_mode_of(job), "The marketplace blocked a live search")
 	elif job.state == "failed":
 		analytics.incident("search_failed", "error", job.mode, "A live search failed")
+	elif job.state == "no_products":
+		analytics.incident("search_failed", "error", job.mode, "No products in the pages read")
 	elif job.state == "key_error":
 		analytics.incident("key_refused", "warning", "search", f"ScrapingBee key refused ({job.error_reason})")
 

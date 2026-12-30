@@ -206,14 +206,16 @@ def _answer(
 	if option is None and resolved != "none":
 		option = build_chart(result, resolved, title=query, metric_col=metric)
 	if option is None:
+		response = reply(table=table, no_chart=resolved != "none", resolved=resolved)
 		get_analytics().server_step(visit_id, "nl_question", "answered")
-		return reply(table=table, no_chart=resolved != "none", resolved=resolved)
+		return response
 
 	plotted = chart_data_table(result, resolved, metric_col=metric)
-	get_analytics().server_step(visit_id, "nl_question", "answered")
-	return reply(
+	response = reply(
 		chart=chart_context(option, height=460, map_name="world" if resolved == "map" else None),
 		plotted=table_view(plotted) if plotted is not None else None,
 		table=table,
 		resolved=resolved,
 	)
+	get_analytics().server_step(visit_id, "nl_question", "answered")
+	return response

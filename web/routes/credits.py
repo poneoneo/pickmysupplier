@@ -54,8 +54,9 @@ def balance_state(request: Request, key: str) -> dict[str, object]:
 	try:
 		balance = fetch_credit_balance(key)
 	except ScrapingBeeKeyError as error:
-		get_analytics().server_step(visit_id_of(request), "key", "refused")
-		get_analytics().incident("key_refused", "warning", "credits", f"ScrapingBee key refused ({error.reason})")
+		if key_store.mark_refused(session_id(request), key):
+			get_analytics().server_step(visit_id_of(request), "key", "refused")
+			get_analytics().incident("key_refused", "warning", "credits", f"ScrapingBee key refused ({error.reason})")
 		return {"state": "refused", "reason": QUOTA_MESSAGE if error.reason == "quota" else INVALID_MESSAGE}
 	except RuntimeError:
 		logger.warning("ScrapingBee credit balance unavailable")
