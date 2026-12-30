@@ -115,11 +115,17 @@ def test_dnt_gpc_and_bots_are_ignored(client, tracked, headers):
 	assert notifier.visits == []
 
 
-def test_admin_session_is_not_tracked(app, client, tracked):
+def test_admin_session_is_not_tracked(app, client, tracked, monkeypatch):
+	from web.admin import auth
+	from web.admin.passwords import hash_password
+
 	store, _ = tracked
+	encoded = hash_password("probe password 123")
+	monkeypatch.setenv("ADMIN_PASSWORD_HASH", encoded)
 
 	@app.get("/_admin-probe")
 	def _admin_probe(request: Request, age: float = 0) -> dict:
+		auth._grant_admin(request, encoded)
 		request.session["admin_at"] = time.time() - age
 		return {"ok": True}
 

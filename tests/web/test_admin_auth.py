@@ -213,6 +213,102 @@ def test_login_expires_after_12_hours(client, configured, monkeypatch):
 	assert response.headers["location"] == "/admin/login"
 
 
+# --- Révocation de la session admin -----------------------------------------
+
+
+def count_visits(analytics_store: AnalyticsStore) -> int:
+	conn = analytics_store.connect()
+	try:
+		return conn.execute("SELECT COUNT(*) FROM visits").fetchone()[0]
+	finally:
+		conn.close()
+
+
+def send_start(client, visit_id: str) -> None:
+	start = {"t": "start", "path": "/explore", "ref": "google", "dev": "desktop"}
+	client.post("/t", content=json.dumps({"v": visit_id, "e": [start]}), headers={"Origin": "http://testserver"})
+
+
+def test_password_change_revokes_existing_logins(client, configured, monkeypatch, store):
+	login(client)
+	assert client.get("/admin", follow_redirects=False).status_code == 200
+	send_start(client, "1" * 32)
+	assert count_visits(store) == 0
+	monkeypatch.setenv("ADMIN_PASSWORD_HASH", hash_password("a brand new password"))
+	response = client.get("/admin", follow_redirects=False)
+	assert response.status_code == 303
+	assert response.headers["location"] == "/admin/login"
+	send_start(client, "2" * 32)
+	assert count_visits(store) == 1, "beacons are counted again"
+
+
+def test_logout_revokes_copies_of_the_cookie_but_not_other_logins(app, client_a, client_b, configured):
+	from fastapi.testclient import TestClient
+
+	login(client_a)
+	login(client_b)
+	copy = TestClient(app)
+	copy.cookies.set("pms_session", client_a.cookies.get("pms_session"))
+	assert copy.get("/admin", follow_redirects=False).status_code == 200, "the copy works before logout"
+	client_a.post("/admin/logout", data={"csrf_token": client_a.csrf}, follow_redirects=False)
+	assert client_a.get("/admin", follow_redirects=False).status_code == 303
+	assert copy.get("/admin", follow_redirects=False).status_code == 303, "a copied cookie dies with the logout"
+	assert client_b.get("/admin", follow_redirects=False).status_code == 200, "another login is untouched"
+
+
+def test_restart_signs_the_admin_out(client, configured, monkeypatch):
+	login(client)
+	assert client.get("/admin", follow_redirects=False).status_code == 200
+	monkeypatch.setattr(auth, "active_logins", auth.ActiveLogins())
+	assert client.get("/admin", follow_redirects=False).status_code == 303
+
+
+def test_session_cookie_never_holds_any_part_of_the_hash(client, configured):
+	import base64
+
+	login(client)
+	cookie = client.cookies.get("pms_session")
+	payload = cookie.split(".")[0]
+	decoded = base64.b64decode(payload + "=" * (-len(payload) % 4)).decode()
+	session = json.loads(decoded)
+	assert {"admin_at", "admin_v", "admin_id"} <= set(session)
+	salt_b64, digest_b64 = configured.split("$")[4:6]
+	for part in (salt_b64, digest_b64):
+		for i in range(len(part) - 5):
+			assert part[i : i + 6] not in decoded
+
+
+def test_active_logins_are_bounded():
+	logins = auth.ActiveLogins()
+	for i in range(auth.MAX_ACTIVE_LOGINS + 5):
+		logins.add(f"id-{i}")
+	assert not logins.is_active("id-0"), "the oldest is evicted"
+	assert logins.is_active(f"id-{auth.MAX_ACTIVE_LOGINS + 4}")
+
+
+def test_client_locks_are_per_client_and_released():
+	import threading
+
+	got_other = threading.Event()
+	got_same = threading.Event()
+
+	def take(key: str, event: threading.Event) -> None:
+		with auth._client_lock(key):
+			event.set()
+
+	with auth._client_lock("client-a"):
+		other = threading.Thread(target=take, args=("client-b", got_other))
+		same = threading.Thread(target=take, args=("client-a", got_same))
+		other.start()
+		same.start()
+		assert got_other.wait(2), "another client does not wait"
+		assert not got_same.wait(0.2), "the same client waits"
+	same.join(2)
+	other.join(2)
+	assert got_same.is_set()
+	assert auth._client_locks == {}, "entries are dropped once unused"
+
+
 # --- Limite de tentatives --------------------------------------------------
 
 
@@ -222,6 +318,8 @@ def test_sixth_attempt_is_refused_even_with_the_right_password(client, configure
 	refused = login(client, PASSWORD)
 	assert refused.status_code == 429
 	assert "Too many attempts" in refused.text
+	assert refused.headers["cache-control"] == "no-store"
+	assert refused.headers["x-robots-tag"] == "noindex"
 	assert client.get("/admin", follow_redirects=False).status_code == 303
 	conn = store.connect()
 	try:
