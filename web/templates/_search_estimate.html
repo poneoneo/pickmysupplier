@@ -1,0 +1,6 @@
+{% if estimate_error %}
+<p class="field-error" role="alert">{{ estimate_error }}</p>
+{% elif estimate %}
+<p class="num">≈ {{ "{:,}".format(estimate.products) }} products · ≈ {{ estimate.duration }} · {{ "{:,}".format(estimate.cost) }} credits{% if estimate.used_after is not none %} · {{ "{:,}".format(estimate.used_after) }} / {{ "{:,}".format(estimate.maximum) }} used after this search{% endif %}</p>
+{% if estimate.over %}<p class="warning">This may use more credits than you have left — the search stops by itself when they run out.</p>{% endif %}
+{% endif %}

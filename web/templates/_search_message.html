@@ -1,0 +1,3 @@
+{% from "_explore_macros.html" import field_error %}
+{% if oob %}{{ field_error("keywords-error", errors.keywords, True) }}{{ field_error("mode-error", errors.mode, True) }}{{ field_error("pages-error", errors.pages, True) }}{% endif %}
+{% if message %}<p class="callout" role="alert">{{ message }}</p>{% endif %}

@@ -16,6 +16,9 @@ import time
 from pathlib import Path
 
 DB_PREFIX = "sourcing_intel"
+# Separates a search's slug from a dataset suffix (e.g. the mode of a retry):
+# `slugify` never keeps a ".", so a suffix can never be confused with keywords.
+DATASET_SUFFIX_SEP = "."
 
 
 _UNSAFE_SLUG_CHARS = re.compile(r"[^\w-]+")
@@ -86,13 +89,17 @@ def dataset_label(db_path: Path) -> str:
 	"""Human-readable label for a database file, for the dataset selector.
 
 	:param db_path: A database path as returned by `discover_databases`.
-	:return: The search keywords it was created for (e.g. "wireless earbuds"),
+	:return: The search keywords it was created for (e.g. "wireless earbuds",
+		or "wireless earbuds (results page)" for a database with a suffix),
 		or a legacy marker for the pre-per-search `sourcing_intel.sqlite`.
 	"""
 	stem = db_path.stem
 	if stem == DB_PREFIX:
 		return f"{DB_PREFIX} (ancien, recherches mélangées)"
-	return stem.removeprefix(f"{DB_PREFIX}_").replace("_", " ")
+	name = stem.removeprefix(f"{DB_PREFIX}_")
+	base, sep, suffix = name.partition(DATASET_SUFFIX_SEP)
+	label = base.replace("_", " ")
+	return f"{label} ({suffix.replace('_', ' ')})" if sep and suffix else label
 
 
 def cleanup_stale_sessions(root: Path = Path("sessions"), max_age_hours: int = 48) -> None:

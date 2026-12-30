@@ -4,6 +4,7 @@ The call costs no credit. The request URL carries the API key, so it is
 never logged and never kept in an exception chain.
 """
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -62,6 +63,9 @@ def fetch_credit_balance(
 	:raises RuntimeError: If ScrapingBee can't be reached or answers unusably.
 	"""
 	url = f"{USAGE_ENDPOINT}?{urlencode({'api_key': api_key})}"
+	# Failures are recorded inside the handlers and raised after them, so the
+	# raised error has no __context__ pointing at an exception that carries the URL.
+	key_problem: str | None = None
 	try:
 		with opener(url, timeout=timeout) as response:
 			payload = json.loads(response.read())
@@ -70,15 +74,16 @@ def fetch_credit_balance(
 			used_credits=int(payload["used_api_credit"]),
 		)
 	except urllib.error.HTTPError as http_error:
-		if http_error.code == 401:
-			body = http_error.read().decode("utf-8", errors="replace")
-			if _QUOTA_REACHED.search(body):
-				raise ScrapingBeeKeyError(
-					"The ScrapingBee key has run out of credits.", reason="quota"
-				) from None
-			raise ScrapingBeeKeyError(
-				"The ScrapingBee key is invalid, expired, or revoked.", reason="invalid"
-			) from None
-		raise RuntimeError(_UNREACHABLE) from None
-	except (OSError, ValueError, KeyError, TypeError):
-		raise RuntimeError(_UNREACHABLE) from None
+		try:
+			if http_error.code == 401:
+				body = http_error.read().decode("utf-8", errors="replace")
+				key_problem = "quota" if _QUOTA_REACHED.search(body) else "invalid"
+		except (OSError, ValueError, http.client.HTTPException):
+			key_problem = None
+	except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+		key_problem = None
+	if key_problem == "quota":
+		raise ScrapingBeeKeyError("The ScrapingBee key has run out of credits.", reason="quota")
+	if key_problem == "invalid":
+		raise ScrapingBeeKeyError("The ScrapingBee key is invalid, expired, or revoked.", reason="invalid")
+	raise RuntimeError(_UNREACHABLE)

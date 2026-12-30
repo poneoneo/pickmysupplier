@@ -77,9 +77,15 @@ def ingest_batch(
 			product["short_name"] = short_names[product["name"]]
 
 	engine = create_db_engine(db_name=db_name)
-	save_all_changes(engine_db=engine, sql_model=SQLModel)
-	add_suppliers_to_db(suppliers=suppliers, engine_db=engine)
-	add_products_to_db(products=products, engine_db=engine)
+	try:
+		save_all_changes(engine_db=engine, sql_model=SQLModel)
+		add_suppliers_to_db(suppliers=suppliers, engine_db=engine)
+		add_products_to_db(products=products, engine_db=engine)
+	finally:
+		# Close the pooled connections now: a background scrape ingests page
+		# after page, and an open file handle stops the next search with the
+		# same keywords from deleting the database (Windows refuses it).
+		engine.dispose()
 	return IngestResult(len(suppliers), len(products), issues)
 
 

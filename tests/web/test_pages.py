@@ -6,7 +6,7 @@ def test_home_shows_modes_and_example_links(client):
 	assert "See an example (free)" in html and "Start a search" in html
 	assert f'{SCRAPE_MODES["html"].credits_per_page} credits' in html
 	assert f'{SCRAPE_MODES["api"].credits_per_page} credits' in html
-	assert "~1 min 30 s / page" in html
+	assert "~40 s / page" in html and "~15 s / page" in html
 	assert html.count('class="chart-data"') == 3
 	assert "depends on mode" in html
 

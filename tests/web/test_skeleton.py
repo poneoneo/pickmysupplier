@@ -39,7 +39,7 @@ def test_footer_and_lang(client):
 def test_nav_and_vendored_assets(client):
 	html = client.get("/help").text
 	assert 'href="/explore"' in html
-	assert 'href="/classic/scraper"' in html
+	assert 'href="/search"' in html
 	assert """hx-headers='{"X-CSRF-Token": "%s"}'""" % client.csrf in html
 	assert client.get("/static/vendor/htmx-2.0.4.min.js").status_code == 200
 	assert client.get("/static/vendor/echarts-5.6.0.min.js").status_code == 200

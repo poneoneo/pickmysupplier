@@ -1,0 +1,20 @@
+<span class="credits-pill" id="credits-pill">
+{% if state == "ok" %}
+	<span class="credits-label">Credits used</span>
+	<span class="credits-gauge" role="meter" aria-valuenow="{{ used }}" aria-valuemin="0" aria-valuemax="{{ maximum }}" aria-label="{{ "{:,}".format(used) }} of {{ "{:,}".format(maximum) }} ScrapingBee credits used"><span class="credits-gauge-fill gauge-{{ gauge.level }}" style="width: {{ gauge.width }}%"></span></span>
+	<span class="num">{{ "{:,}".format(used) }} / {{ "{:,}".format(maximum) }}</span>
+{% elif state == "checking" %}
+	<span class="credits-label">Checking…</span>
+{% elif state == "refused" %}
+	<span class="credits-bad">Key not working</span>
+	<span class="credits-reason">{{ reason }}</span>
+{% elif state == "unavailable" %}
+	<span class="credits-bad">Credits unavailable</span>
+{% endif %}
+{% if state == "none" %}
+	<button type="button" class="credits-link" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">Add my key</button>
+{% else %}
+	<button type="button" class="credits-link" hx-get="/key" hx-target="#key-form-slot" hx-swap="innerHTML">{{ masked }}</button>
+{% endif %}
+	<div id="key-form-slot"></div>
+</span>

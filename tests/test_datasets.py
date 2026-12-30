@@ -32,7 +32,7 @@ class TestSlugify:
 
 	@pytest.mark.parametrize(
 		"keywords",
-		["../..", "../../..", "..\..\..", "/etc", "a/../../../b", "C:\Windows", "..", "."],
+		["../..", "../../..", r"..\..\..", "/etc", "a/../../../b", r"C:\Windows", "..", "."],
 	)
 	def test_never_produces_a_path(self, keywords):
 		# The slug becomes a folder that the Scraper page deletes before a
@@ -104,6 +104,12 @@ class TestDatasetLabel:
 		from pathlib import Path
 
 		assert dataset_label(Path(f"{DB_PREFIX}_wireless_earbuds.sqlite")) == "wireless earbuds"
+
+	def test_suffix_is_shown_in_brackets(self):
+		from pathlib import Path
+
+		label = dataset_label(Path(f"{DB_PREFIX}_wireless_earbuds.results_page.sqlite"))
+		assert label == "wireless earbuds (results page)"
 
 	def test_legacy_database_gets_a_distinct_marker(self):
 		from pathlib import Path

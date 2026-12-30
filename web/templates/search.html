@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_explore_macros.html" import field_error %}
+{% block title %}Search · PickMySupplier{% endblock %}
+{% block content %}
+<h1>Search</h1>
+<p class="lead">Type what you source: offers appear in the table page by page, then compare them in Explore.</p>
+
+<form id="search-form" class="search-form" method="post" action="/search" hx-post="/search" hx-target="#job-area" hx-swap="innerHTML">
+	<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+	<label class="field">Keywords
+		<input type="text" name="keywords" maxlength="200" placeholder="e.g. wireless earbuds" value="{{ form.keywords }}" autocomplete="off" required>
+		{{ field_error("keywords-error", errors.keywords) }}
+	</label>
+
+	<fieldset class="modes">
+		<legend>Mode</legend>
+		{% for m in modes %}
+		<label class="mode-option">
+			<input type="radio" name="mode" value="{{ m.key }}"{% if m.key == checked_mode %} checked{% endif %}>
+			<span class="mode-name">{{ m.label }}</span> <span class="num">· {{ m.credits }} credits/page · ≈ {{ m.products }} products/page</span>
+			{% if m.failed %}<span class="mode-failed">failed earlier in this session</span>{% endif %}
+			<span class="mode-detail">Gets {{ m.gains }} · {{ m.lacks[:1]|upper }}{{ m.lacks[1:] }}.</span>
+		</label>
+		{% endfor %}
+		{{ field_error("mode-error", errors.mode) }}
+	</fieldset>
+
+	<label class="field">Pages
+		<input type="number" name="pages" min="1" max="50" step="1" value="{{ form.pages }}" inputmode="numeric">
+		{{ field_error("pages-error", errors.pages) }}
+	</label>
+
+	<div id="estimate" class="estimate" aria-live="polite"
+		hx-get="/search/estimate"
+		hx-trigger="load, change[target.name=='mode'||target.name=='pages'] from:#search-form, input[target.name=='pages'] delay:400ms from:#search-form, credits-changed[!document.querySelector('.job-running')] from:body"
+		hx-include="#search-form [name='mode'], #search-form [name='pages']"
+		hx-swap="innerHTML">{% include "_search_estimate.html" %}</div>
+</form>
+
+{# Outside the form: the key form it can open is a form of its own. Refreshed when the key changes. #}
+<div id="search-submit" class="search-submit" hx-get="/search" hx-select="#search-submit" hx-trigger="credits-changed from:body" hx-swap="outerHTML">
+	{% if not has_key %}
+	<div class="callout">
+		Searching uses your own free ScrapingBee key.
+		<button type="button" class="credits-link" hx-get="/key?slot=search-key-slot" hx-target="#search-key-slot" hx-swap="innerHTML">Add my key</button>
+		<a href="/help">Where to find one</a>
+		<div id="search-key-slot"></div>
+	</div>
+	{% endif %}
+	<button class="button primary" type="submit" form="search-form"{% if not has_key %} disabled{% endif %}>Start the search</button>
+</div>
+
+{# Why a search did not start: kept apart so the search on screen (table, polling, Retry form) stays. #}
+<div id="search-message" aria-live="polite">{% if not interrupted %}{% include "_search_message.html" %}{% endif %}</div>
+<div id="job-area" aria-live="polite">{% include "_search_result.html" %}</div>
+{% endblock %}

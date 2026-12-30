@@ -19,10 +19,10 @@
 			<a class="brand" href="/">PickMySupplier</a>
 			<ul class="nav-links">
 				<li><a href="/explore"{% if nav_active == "explore" %} aria-current="page"{% endif %}>Explore</a></li>
-				<li><a href="/classic/scraper"{% if nav_active == "search" %} aria-current="page"{% endif %}>Search</a></li>
+				<li><a href="/search"{% if nav_active == "search" %} aria-current="page"{% endif %}>Search</a></li>
 				<li><a href="/help"{% if nav_active == "help" %} aria-current="page"{% endif %}>Help</a></li>
 			</ul>
-			<div class="nav-credits">{% block credits %}{% endblock %}</div>
+			<div class="nav-credits">{% block credits %}<span hx-get="/credits" hx-trigger="load, credits-changed from:body" hx-swap="innerHTML"></span>{% endblock %}</div>
 		</nav>
 	</header>
 	<main class="container">
