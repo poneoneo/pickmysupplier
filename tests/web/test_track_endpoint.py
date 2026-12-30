@@ -1,12 +1,15 @@
 """Point d'entrée ``POST /t`` et incidents serveur (500, démarrage)."""
 
+import asyncio
 import json
 import time
 
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
 
+from web import main as web_main
 from web.analytics import routes as analytics_routes
 from web.analytics import service
 from web.analytics.store import AnalyticsStore
@@ -205,3 +208,119 @@ def test_broken_database_never_breaks_the_site(app, tmp_path, monkeypatch):
 			assert send(client, [START, {"t": "view", "path": "/"}]).status_code == 204
 	finally:
 		service.set_analytics(previous)
+
+
+def call_asgi(app, messages: list[dict], headers: dict[str, str]) -> tuple[int, int]:
+	"""Send ``POST /t`` straight to the ASGI app, feeding the body message by message.
+
+	:return: response status and how many times the app asked for a body message
+	"""
+	pending = list(messages)
+	asked: list[int] = []
+	sent: list[dict] = []
+
+	async def receive() -> dict:
+		asked.append(1)
+		return pending.pop(0) if pending else {"type": "http.disconnect"}
+
+	async def send(message: dict) -> None:
+		sent.append(message)
+
+	scope = {
+		"type": "http",
+		"asgi": {"version": "3.0"},
+		"http_version": "1.1",
+		"method": "POST",
+		"scheme": "http",
+		"path": "/t",
+		"raw_path": b"/t",
+		"root_path": "",
+		"query_string": b"",
+		"headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+		"client": ("127.0.0.1", 50000),
+		"server": ("testserver", 80),
+	}
+	asyncio.run(app(scope, receive, send))
+	status = next(m["status"] for m in sent if m["type"] == "http.response.start")
+	return status, len(asked)
+
+
+ASGI_HEADERS = {"host": "testserver", "origin": "http://testserver", "user-agent": "Mozilla/5.0"}
+
+
+def test_chunked_body_over_the_cap_is_not_read_to_the_end(app, tracked):
+	store, _ = tracked
+	chunks = [{"type": "http.request", "body": b"x" * 1000, "more_body": True} for _ in range(20)]
+	status, asked = call_asgi(app, chunks, ASGI_HEADERS)
+	assert status == 204
+	assert asked == 5, "reading stops as soon as the body passes 4096 bytes"
+	assert rows(store, "SELECT * FROM visits") == []
+
+
+def test_content_length_over_the_cap_is_refused_before_reading(app, tracked):
+	store, _ = tracked
+	body = json.dumps({"v": VID, "e": [START]}).encode()
+	status, asked = call_asgi(
+		app,
+		[{"type": "http.request", "body": body, "more_body": False}],
+		{**ASGI_HEADERS, "content-length": "5000"},
+	)
+	assert status == 204
+	assert asked == 0
+	assert rows(store, "SELECT * FROM visits") == []
+
+
+def test_client_disconnect_mid_body_is_silent(app, tracked):
+	store, notifier = tracked
+	messages = [{"type": "http.request", "body": b'{"v": "', "more_body": True}, {"type": "http.disconnect"}]
+	status, _ = call_asgi(app, messages, ASGI_HEADERS)
+	assert status == 204
+	assert rows(store, "SELECT * FROM incidents") == []
+	assert notifier.incidents == []
+
+
+def test_client_disconnect_elsewhere_is_not_an_incident(app, tracked):
+	store, notifier = tracked
+
+	@app.get("/_gone")
+	def _gone() -> dict:
+		raise ClientDisconnect()
+
+	client = TestClient(app, raise_server_exceptions=False)
+	assert client.get("/_gone").status_code == 400
+	response = web_main._record_server_error(None, ClientDisconnect())
+	assert response.status_code == 400
+	assert rows(store, "SELECT * FROM incidents") == []
+	assert notifier.incidents == []
+
+
+def test_server_error_target_is_the_route_template(app, tracked):
+	store, notifier = tracked
+
+	@app.get("/_boom/{item}")
+	def _boom_item(item: str) -> dict:
+		raise RuntimeError("boom")
+
+	client = TestClient(app, raise_server_exceptions=False)
+	assert client.get("/_boom/visitor-chosen-text").status_code == 500
+	assert client.get("/_boom/other-text").status_code == 500
+	assert rows(store, "SELECT target, fingerprint FROM incidents") == [
+		("/_boom/{item}", "server_error:/_boom/{item}")
+	], "one row per route per minute, never the client's path parameter"
+	assert [i[2] for i in notifier.incidents] == ["/_boom/{item}", "/_boom/{item}"]
+
+
+@pytest.mark.parametrize(
+	("method", "path", "status"),
+	[("GET", "/t", 405), ("GET", "/_typed/not-a-number", 422), ("GET", "/no-such-page", 404)],
+)
+def test_client_errors_keep_their_status_and_are_not_incidents(app, tracked, method, path, status):
+	store, _ = tracked
+
+	@app.get("/_typed/{n}")
+	def _typed(n: int) -> dict:
+		return {"n": n}
+
+	client = TestClient(app, raise_server_exceptions=False)
+	assert client.request(method, path).status_code == status
+	assert rows(store, "SELECT * FROM incidents") == []

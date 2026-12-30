@@ -24,9 +24,11 @@ DB_PATH = Path("analytics") / "analytics.sqlite"
 VISIT_HEADER = "X-Visit-Id"
 MAX_INCIDENT_TEXT = 200
 MAX_TRACKED_VISITS = 10_000
-MAX_RATE_LIMITED_FINGERPRINTS = 500
+MAX_THROTTLED_FINGERPRINTS = 500
 ERROR_LOG_INTERVAL_SECONDS = 60
-RATE_LIMITED_INTERVAL_SECONDS = 60
+THROTTLE_INTERVAL_SECONDS = 60
+# Incidents qu'un client peut provoquer à volonté : au plus une ligne par empreinte et par minute.
+THROTTLED_KINDS = frozenset({"rate_limited", "server_error"})
 
 _VISIT_ID = re.compile(r"[0-9a-f]{32}")
 
@@ -67,7 +69,7 @@ class Analytics:
 		:type store: AnalyticsStore
 		:param notifier: notifieur ntfy
 		:type notifier: Notifier
-		:param clock: horloge en secondes (limitation des journaux et des lignes ``rate_limited``)
+		:param clock: horloge en secondes (limitation des journaux et des lignes d'incidents répétés)
 		:type clock: Callable[[], float]
 		"""
 		self._store = store
@@ -75,7 +77,7 @@ class Analytics:
 		self._clock = clock
 		self._lock = threading.Lock()
 		self._visible: OrderedDict[str, int] = OrderedDict()
-		self._rate_limited: dict[str, float] = {}
+		self._throttled: dict[str, float] = {}
 		self._logged: dict[str, float] = {}
 
 	@classmethod
@@ -175,8 +177,8 @@ class Analytics:
 		except Exception as error:  # noqa: BLE001
 			self._failed("server_step", error)
 
-	def _rate_limited_recently(self, fingerprint: str) -> bool:
-		"""Vrai si une ligne ``rate_limited`` de cette empreinte date de moins d'une minute.
+	def _stored_recently(self, fingerprint: str) -> bool:
+		"""Vrai si une ligne de cette empreinte a été écrite il y a moins d'une minute.
 
 		Sinon, retient l'instant présent pour cette empreinte (dictionnaire borné).
 
@@ -187,22 +189,24 @@ class Analytics:
 		"""
 		now = self._clock()
 		with self._lock:
-			last = self._rate_limited.get(fingerprint)
-			if last is not None and now - last < RATE_LIMITED_INTERVAL_SECONDS:
+			last = self._throttled.get(fingerprint)
+			if last is not None and now - last < THROTTLE_INTERVAL_SECONDS:
 				return True
-			self._rate_limited.pop(fingerprint, None)
-			if len(self._rate_limited) >= MAX_RATE_LIMITED_FINGERPRINTS:
-				for old in [k for k, t in self._rate_limited.items() if now - t >= RATE_LIMITED_INTERVAL_SECONDS]:
-					del self._rate_limited[old]
-				while len(self._rate_limited) >= MAX_RATE_LIMITED_FINGERPRINTS:
-					del self._rate_limited[next(iter(self._rate_limited))]
-			self._rate_limited[fingerprint] = now
+			self._throttled.pop(fingerprint, None)
+			if len(self._throttled) >= MAX_THROTTLED_FINGERPRINTS:
+				for old in [k for k, t in self._throttled.items() if now - t >= THROTTLE_INTERVAL_SECONDS]:
+					del self._throttled[old]
+				while len(self._throttled) >= MAX_THROTTLED_FINGERPRINTS:
+					del self._throttled[next(iter(self._throttled))]
+			self._throttled[fingerprint] = now
 		return False
 
 	def incident(self, kind: str, severity: str, target: str, message: str) -> None:
 		"""Enregistre un incident et le transmet au notifieur (qui filtre la gravité).
 
-		``rate_limited`` : au plus une ligne par empreinte et par minute.
+		``rate_limited`` et ``server_error`` : au plus une ligne par empreinte et par
+		minute ; le notifieur reçoit quand même chaque occurrence (il dédoublonne sur
+		15 minutes et compte les répétitions).
 
 		:param kind: type d'incident
 		:type kind: str
@@ -217,13 +221,8 @@ class Analytics:
 		"""
 		try:
 			kind, target, message = _short(kind), _short(target), _short(message)
-			if kind == "rate_limited" and self._rate_limited_recently(f"{kind}:{target}"):
-				return
-		except Exception as error:  # noqa: BLE001
-			self._failed("incident", error)
-			return
-		try:
-			self._store.incident(kind, severity, target, message)
+			if not (kind in THROTTLED_KINDS and self._stored_recently(f"{kind}:{target}")):
+				self._store.incident(kind, severity, target, message)
 		except Exception as error:  # noqa: BLE001
 			self._failed("incident", error)
 		try:

@@ -6,6 +6,7 @@ from dataclasses import replace
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request, Response
+from starlette.requests import ClientDisconnect
 
 from web.analytics.events import MAX_BODY, is_bot, parse_beacon
 from web.analytics.service import get_analytics
@@ -76,17 +77,20 @@ async def _read_capped(request: Request, limit: int) -> bytes | None:
 	:type request: Request
 	:param limit: taille maximale acceptée
 	:type limit: int
-	:return: le corps, ou ``None`` s'il est trop gros
+	:return: le corps, ou ``None`` s'il est trop gros ou si le client s'est déconnecté
 	:rtype: bytes | None
 	"""
 	length = request.headers.get("content-length", "")
 	if length.isdigit() and int(length) > limit:
 		return None
 	body = bytearray()
-	async for chunk in request.stream():
-		body += chunk
-		if len(body) > limit:
-			return None
+	try:
+		async for chunk in request.stream():
+			body += chunk
+			if len(body) > limit:
+				return None
+	except ClientDisconnect:
+		return None
 	return bytes(body)
 
 

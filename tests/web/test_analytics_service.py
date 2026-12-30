@@ -124,6 +124,24 @@ def test_rate_limited_is_stored_at_most_once_per_minute_per_fingerprint(parts):
 	assert rows(store, "SELECT target FROM incidents ORDER BY rowid") == [("/t",), ("/nl",), ("/t",)]
 
 
+def test_server_error_is_stored_once_per_minute_but_always_notified(parts):
+	analytics, store, notifier, clock = parts
+	for _ in range(3):
+		analytics.incident("server_error", "error", "/explore", "Unhandled RuntimeError")
+	analytics.incident("server_error", "error", "/search", "Unhandled RuntimeError")
+	clock.now += 61
+	analytics.incident("server_error", "error", "/explore", "Unhandled RuntimeError")
+	assert rows(store, "SELECT target FROM incidents ORDER BY rowid") == [("/explore",), ("/search",), ("/explore",)]
+	assert len(notifier.incidents) == 5, "the notifier dedupes on its own and counts repeats"
+
+
+def test_other_incidents_are_not_throttled(parts):
+	analytics, store, _, _ = parts
+	analytics.incident("search_blocked", "warning", "api", "Blocked")
+	analytics.incident("search_blocked", "warning", "api", "Blocked")
+	assert len(rows(store, "SELECT * FROM incidents")) == 2
+
+
 def test_hourly_purges_old_rows_and_flushes_the_digest(parts):
 	analytics, store, notifier, clock = parts
 	analytics.incident("app_started", "info", "app", "Application started")
