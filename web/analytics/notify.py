@@ -5,6 +5,7 @@ un échec est journalisé (type d'exception seulement) puis ignoré.
 """
 
 import os
+import queue
 import threading
 import time
 import urllib.request
@@ -17,6 +18,11 @@ from loguru import logger
 VISITS_PER_HOUR = 10
 INCIDENT_COOLDOWN_SECONDS = 900
 SEND_TIMEOUT_SECONDS = 5
+INCIDENTS_PER_HOUR = 20
+QUEUE_SIZE = 50
+MAX_FINGERPRINTS = 500
+MAX_TEXT_LENGTH = 200
+_WORKER_IDLE_SECONDS = 0.5
 _HOUR_SECONDS = 3600
 _TITLE = "PickMySupplier"
 _REFERRER_LABELS = {
@@ -26,6 +32,17 @@ _REFERRER_LABELS = {
 	"other": "Other",
 	"direct": "direct",
 }
+
+
+def _clean(text: str) -> str:
+	"""Remplace les retours à la ligne et tronque le texte.
+
+	:param text: Texte brut.
+	:type text: str
+	:return: Texte sur une ligne, d'au plus ``MAX_TEXT_LENGTH`` caractères.
+	:rtype: str
+	"""
+	return " ".join(str(text).split())[:MAX_TEXT_LENGTH]
 
 
 def _http_send(url: str, message: str, headers: dict[str, str]) -> None:
@@ -74,8 +91,12 @@ class Notifier:
 		self._lock = threading.Lock()
 		self._visit_times: deque[float] = deque()
 		self._overflow = 0
+		self._incident_times: deque[float] = deque()
+		self._alert_overflow = 0
 		self._incidents: dict[tuple[str, str], tuple[float, int]] = {}
-		self._threads: list[threading.Thread] = []
+		self._queue: queue.Queue[tuple[str, str, dict[str, str]]] = queue.Queue(maxsize=QUEUE_SIZE)
+		self._worker: threading.Thread | None = None
+		self._dropped = 0
 
 	@classmethod
 	def from_env(cls) -> "Notifier":
@@ -109,6 +130,7 @@ class Notifier:
 		"""
 		if not self.enabled:
 			return
+		landing = _clean(landing)
 		now = self._clock()
 		with self._lock:
 			while self._visit_times and now - self._visit_times[0] >= _HOUR_SECONDS:
@@ -129,9 +151,15 @@ class Notifier:
 		if not self.enabled:
 			return
 		with self._lock:
-			count, self._overflow = self._overflow, 0
-		if count:
-			self._dispatch(f"{count} more visits in the last hour", {"Title": _TITLE, "Tags": "eyes"})
+			visits, self._overflow = self._overflow, 0
+			alerts, self._alert_overflow = self._alert_overflow, 0
+		parts = []
+		if visits:
+			parts.append(f"{visits} more visits")
+		if alerts:
+			parts.append(f"{alerts} more alerts")
+		if parts:
+			self._dispatch(" and ".join(parts) + " in the last hour", {"Title": _TITLE, "Tags": "eyes"})
 
 	def incident(self, kind: str, severity: str, target: str, message: str) -> None:
 		"""Notifie un incident, au plus une fois par 15 minutes et par empreinte.
@@ -149,6 +177,7 @@ class Notifier:
 		"""
 		if not self.enabled or severity not in ("error", "warning"):
 			return
+		kind, target, message = _clean(kind), _clean(target), _clean(message)
 		now = self._clock()
 		key = (kind, target)
 		with self._lock:
@@ -156,6 +185,17 @@ class Notifier:
 			if last is not None and now - last < INCIDENT_COOLDOWN_SECONDS:
 				self._incidents[key] = (last, suppressed + 1)
 				return
+			while self._incident_times and now - self._incident_times[0] >= _HOUR_SECONDS:
+				self._incident_times.popleft()
+			if len(self._incident_times) >= INCIDENTS_PER_HOUR:
+				self._alert_overflow += 1
+				return
+			self._incident_times.append(now)
+			self._incidents.pop(key, None)
+			for old in [k for k, (t, _) in self._incidents.items() if now - t >= INCIDENT_COOLDOWN_SECONDS]:
+				del self._incidents[old]
+			while len(self._incidents) >= MAX_FINGERPRINTS:
+				del self._incidents[next(iter(self._incidents))]
 			self._incidents[key] = (now, 0)
 		text = f"{kind} · {target} · {message}"
 		if suppressed:
@@ -167,7 +207,7 @@ class Notifier:
 		self._dispatch(text, headers)
 
 	def drain(self, timeout: float = 5.0) -> None:
-		"""Attend la fin des envois en cours (utile aux tests).
+		"""Attend que la file soit vide et le worker inactif (utile aux tests).
 
 		:param timeout: Attente maximale totale en secondes.
 		:type timeout: float
@@ -175,15 +215,11 @@ class Notifier:
 		:rtype: None
 		"""
 		deadline = time.monotonic() + timeout
-		with self._lock:
-			threads = list(self._threads)
-		for thread in threads:
-			thread.join(max(0.0, deadline - time.monotonic()))
-		with self._lock:
-			self._threads = [t for t in self._threads if t.is_alive()]
+		while self._queue.unfinished_tasks and time.monotonic() < deadline:
+			time.sleep(0.005)
 
 	def _dispatch(self, message: str, headers: dict[str, str]) -> None:
-		"""Lance l'envoi dans un thread démon.
+		"""Met le message en file ; ne bloque ni ne lève jamais.
 
 		:param message: Corps du message.
 		:type message: str
@@ -192,12 +228,39 @@ class Notifier:
 		:return: Rien.
 		:rtype: None
 		"""
-		url = f"{self._base}/{quote(self._topic or '', safe='')}"
-		thread = threading.Thread(target=self._send, args=(url, message, headers), daemon=True)
-		with self._lock:
-			self._threads = [t for t in self._threads if t.is_alive()]
-			self._threads.append(thread)
-		thread.start()
+		try:
+			url = f"{self._base}/{quote(self._topic or '', safe='')}"
+			with self._lock:
+				try:
+					self._queue.put_nowait((url, message, headers))
+				except queue.Full:
+					self._dropped += 1
+					return
+				if self._worker is None:
+					self._worker = threading.Thread(target=self._run, daemon=True)
+					self._worker.start()
+		except Exception as error:  # noqa: BLE001
+			logger.warning("ntfy enqueue failed: {}", type(error).__name__)
+
+	def _run(self) -> None:
+		"""Boucle du worker : envoie les messages, s'arrête quand la file reste vide.
+
+		:return: Rien.
+		:rtype: None
+		"""
+		while True:
+			try:
+				item = self._queue.get(timeout=_WORKER_IDLE_SECONDS)
+			except queue.Empty:
+				with self._lock:
+					if self._queue.empty():
+						self._worker = None
+						return
+				continue
+			try:
+				self._send(*item)
+			finally:
+				self._queue.task_done()
 
 	def _send(self, url: str, message: str, headers: dict[str, str]) -> None:
 		"""Appelle l'expéditeur en avalant toute erreur.

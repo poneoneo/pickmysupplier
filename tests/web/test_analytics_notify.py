@@ -149,3 +149,65 @@ def test_from_env(monkeypatch) -> None:
 	assert n.enabled
 	monkeypatch.delenv("NTFY_TOPIC")
 	assert not Notifier.from_env().enabled
+
+
+def test_incident_burst_bounded() -> None:
+	n, rec, _ = make()
+	baseline = threading.active_count()
+	for i in range(1000):
+		n.incident("server_error", "error", f"/x{i}", "boom")
+	assert threading.active_count() <= baseline + 1
+	n.drain(3)
+	assert len(rec.calls) <= 20
+	assert len(n._incidents) <= 500
+	n.flush_digest()
+	n.drain(3)
+	assert rec.calls[-1][1] == "980 more alerts in the last hour"
+
+
+def test_digest_mentions_visits_and_alerts() -> None:
+	n, rec, _ = make()
+	for i in range(12):
+		n.visit("/", "desktop", "google")
+	for i in range(25):
+		n.incident("k", "error", f"/t{i}", "m")
+	n.drain(2)
+	n.flush_digest()
+	n.drain(2)
+	assert rec.calls[-1][1] == "2 more visits and 5 more alerts in the last hour"
+
+
+def test_fingerprint_dict_capped_and_evicted() -> None:
+	n, _, clock = make()
+	for i in range(600):
+		n._incident_times.clear()
+		n.incident("k", "warning", f"/t{i}", "m")
+	assert len(n._incidents) <= 500
+	clock.now += 1000
+	n._incident_times.clear()
+	n.incident("k", "warning", "/new", "m")
+	assert len(n._incidents) == 1
+	n.drain(3)
+
+
+def test_truncation_and_newlines() -> None:
+	n, rec, _ = make()
+	n.visit("/" + "a" * 500 + "\nb", "desktop", "google")
+	n.incident("k", "error", "t\n" + "x" * 500, "m\r\n" * 300)
+	n.drain(2)
+	for _, message, _ in rec.calls:
+		assert "\n" not in message and "\r" not in message
+		assert len(message) < 700
+
+
+def test_full_queue_drops_without_blocking() -> None:
+	gate = threading.Event()
+	n, _, _ = make(sender=lambda *_: gate.wait(5))
+	start = time.perf_counter()
+	for _ in range(10):
+		for i in range(10):
+			n._dispatch(f"m{i}", {})
+	assert time.perf_counter() - start < 0.5
+	assert n._dropped > 0
+	gate.set()
+	n.drain(3)
