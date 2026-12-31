@@ -1,9 +1,13 @@
-// Admin pages: keeps "Updated … ago" honest as the page sits open. No network call:
-// the figures only change when the owner follows "Refresh" or a period link.
-// Measured from page load (not from the server clock), so a skewed visitor clock
-// cannot show "3 h ago" on a fresh page.
+// Admin pages. No network call of its own:
+// - keeps "Updated … ago" honest as the page sits open (the figures only change when the
+//   owner follows "Refresh" or a period link). Measured from page load, not from the server
+//   clock, so a skewed visitor clock cannot show "3 h ago" on a fresh page;
+// - "Don't count this browser": the only place in the site that writes
+//   localStorage.pms_no_track, which track.js reads (exactly '1' = not measured);
+// - Features view: marks the row whose funnel HTMX just loaded.
 (function () {
 	var loaded = Date.now();
+	var NO_TRACK = 'pms_no_track';
 
 	function ago(seconds) {
 		if (seconds < 45) { return 'just now'; }
@@ -21,4 +25,87 @@
 	}
 
 	setInterval(tick, 30000);
+
+	// true / false, or null when this browser gives no localStorage (private mode, blocked site data).
+	function notCounted() {
+		try {
+			return window.localStorage.getItem(NO_TRACK) === '1';
+		} catch (e) {
+			return null;
+		}
+	}
+
+	function setupNoTrack() {
+		var wrap = document.querySelector('[data-no-track-wrap]');
+		var button = document.querySelector('button[data-no-track]');
+		var note = document.querySelector('[data-no-track-note]');
+		if (!wrap || !button || !note) { return; }
+		wrap.hidden = false;
+
+		function show(off, confirmation) {
+			button.setAttribute('aria-pressed', off ? 'true' : 'false');
+			if (confirmation) {
+				note.textContent = off ? 'Saved: this browser is no longer counted.' : 'Saved: this browser is counted again.';
+			} else {
+				note.textContent = off ? 'Not counted. This browser only.' : 'This browser only.';
+			}
+		}
+
+		var state = notCounted();
+		if (state === null) {
+			button.disabled = true;
+			note.textContent = 'This browser blocks local storage, so it cannot be left out.';
+			return;
+		}
+		show(state, false);
+
+		button.addEventListener('click', function () {
+			var off = button.getAttribute('aria-pressed') !== 'true';
+			try {
+				if (off) {
+					window.localStorage.setItem(NO_TRACK, '1');
+				} else {
+					window.localStorage.removeItem(NO_TRACK);
+				}
+			} catch (e) {
+				note.textContent = 'This browser refused to save the setting.';
+				return;
+			}
+			show(notCounted() === true, true);
+		});
+	}
+
+	// Features view: the row of the funnel being shown carries aria-current.
+	document.addEventListener('click', function (event) {
+		var link = event.target.closest ? event.target.closest('[data-funnel-link]') : null;
+		if (!link) { return; }
+		var table = link.closest('table');
+		if (!table) { return; }
+		table.querySelectorAll('tr[aria-current]').forEach(function (row) {
+			row.removeAttribute('aria-current');
+		});
+		link.closest('tr').setAttribute('aria-current', 'true');
+	});
+
+	// An expired login answers the funnel request with the login page: go there instead of
+	// showing a login form inside the panel.
+	document.addEventListener('htmx:beforeSwap', function (event) {
+		var xhr = event.detail && event.detail.xhr;
+		if (xhr && xhr.responseURL && xhr.responseURL.indexOf('/admin/login') !== -1) {
+			event.detail.shouldSwap = false;
+			window.location.href = '/admin/login';
+		}
+	});
+
+	// On a narrow screen the funnel sits below the table: bring it into view once loaded.
+	document.addEventListener('htmx:afterSwap', function (event) {
+		var panel = event.detail && event.detail.target;
+		if (!panel || panel.id !== 'funnel-panel') { return; }
+		var top = panel.getBoundingClientRect().top;
+		if (top < 0 || top > window.innerHeight - 80) {
+			panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+		}
+	});
+
+	setupNoTrack();
 })();

@@ -35,6 +35,32 @@ FEATURE_LABELS = {
 	"help": "Help page",
 }
 
+# What a visit did at each step of a funnel, keyed by (feature, step) of ``web.analytics.events.FEATURES``.
+STEP_LABELS = {
+	("explore_filters", "changed"): "Changed a filter",
+	("explore_filters", "cards_shown"): "Saw the matching cards",
+	("best_picks", "shown"): "Saw the best picks",
+	("best_picks", "opened"): "Opened a pick",
+	("nl_question", "opened"): "Opened the question box",
+	("nl_question", "asked"): "Asked a question",
+	("nl_question", "answered"): "Got an answer",
+	("nl_question", "chart_shown"): "Saw the chart",
+	("csv_export", "clicked"): "Exported a CSV",
+	("search", "opened"): "Opened the page",
+	("search", "estimated"): "Saw the cost estimate",
+	("search", "started"): "Started a search",
+	("search", "first_page"): "Got the first page",
+	("search", "done"): "Search finished",
+	("search", "blocked"): "Blocked by the marketplace",
+	("search", "retried"): "Retried in the other mode",
+	("key", "form_opened"): "Opened the key form",
+	("key", "added"): "Added a key",
+	("key", "refused"): "Key refused",
+	("help", "opened"): "Opened the page",
+}
+
+SEVERITY_LABELS = {"error": "Error", "warning": "Warning", "info": "Info"}
+
 PAGE_LABELS = {"/": "/ (home)"}
 
 DEVICE_LABELS = {"desktop": "Desktop", "mobile": "Mobile", "tablet": "Tablet"}
@@ -63,6 +89,19 @@ def kind_label(kind: str) -> str:
 	:rtype: str
 	"""
 	return KIND_LABELS.get(kind, kind)
+
+
+def step_label(feature: str, step: str) -> str:
+	"""Readable name of a funnel step (the raw step when unknown).
+
+	:param feature: feature key, e.g. ``nl_question``
+	:type feature: str
+	:param step: step key, e.g. ``asked``
+	:type step: str
+	:return: label shown to the owner
+	:rtype: str
+	"""
+	return STEP_LABELS.get((feature, step), step)
 
 
 def format_time(ts: float, tz: ZoneInfo) -> str:

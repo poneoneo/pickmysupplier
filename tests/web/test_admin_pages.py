@@ -1,8 +1,10 @@
-"""Page admin : vue d'ensemble et vue Visites (états vides, chiffres, période, graphiques)."""
+"""Page admin : vues (ensemble, Visites, Fonctionnalités, Incidents et journal), états vides, chiffres, période."""
 
+import html as html_lib
 import json
 import re
 import sqlite3
+from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -12,6 +14,7 @@ from web.admin import auth, display
 from web.admin import routes as admin_routes
 from web.admin.passwords import hash_password
 from web.analytics import service
+from web.analytics.events import FEATURES
 from web.analytics.notify import Notifier
 from web.analytics.store import AnalyticsStore
 from web.rate_limit import SlidingWindowLimiter
@@ -123,19 +126,33 @@ def _charts(html: str) -> list[dict]:
 # --- Accès -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["/admin", "/admin/visits", "/admin/visits?period=30d"])
+@pytest.mark.parametrize(
+	"path",
+	[
+		"/admin",
+		"/admin/visits",
+		"/admin/visits?period=30d",
+		"/admin/features",
+		"/admin/features/funnel?feature=nl_question",
+		"/admin/features/funnel?feature=../x",
+		"/admin/incidents?severity=error",
+	],
+)
 def test_signed_out_is_redirected_to_login(client, store, path):
 	response = client.get(path, follow_redirects=False)
 	assert response.status_code == 303
 	assert response.headers["location"] == "/admin/login"
 
 
-def test_disabled_admin_is_404(client, store, monkeypatch):
+@pytest.mark.parametrize(
+	"path", ["/admin/visits", "/admin/features", "/admin/features/funnel?feature=nl_question", "/admin/incidents"]
+)
+def test_disabled_admin_is_404(client, store, monkeypatch, path):
 	monkeypatch.delenv("ADMIN_PASSWORD_HASH")
-	assert client.get("/admin/visits", follow_redirects=False).status_code == 404
+	assert client.get(path, follow_redirects=False).status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/admin", "/admin/visits"])
+@pytest.mark.parametrize("path", ["/admin", "/admin/visits", "/admin/features", "/admin/incidents"])
 def test_pages_are_private_and_untracked(admin, path):
 	response = admin.get(path)
 	assert response.status_code == 200
@@ -406,3 +423,313 @@ def test_incident_marks_match_hourly_buckets_by_instant():
 
 def test_format_time_in_owner_zone():
 	assert display.format_time(datetime(2026, 12, 30, 19, 5, tzinfo=ZoneInfo("UTC")).timestamp(), TORONTO) == "Dec 30, 14:05"
+
+
+# --- Fonctionnalités ---------------------------------------------------------
+
+
+def _funnel_fill(store: AnalyticsStore, feature: str, steps: list[tuple[str, int]], base: int = 100) -> None:
+	"""Visits ``base``, ``base + 1``… one hour ago; visit ``i`` reaches step ``s`` when ``i < n_s``."""
+	conn = store.connect()
+	total = max(n for _step, n in steps)
+	for i in range(total):
+		started = NOW - 3600
+		conn.execute(
+			"INSERT OR IGNORE INTO visits (id, started, last_seen, landing, referrer, device, visible_ms) "
+			"VALUES (?,?,?,?,?,?,?)",
+			(_v(base + i), started, started, "/explore", "direct", "desktop", 600_000),
+		)
+		for offset, (step, n) in enumerate(steps):
+			if i < n:
+				conn.execute(
+					"INSERT INTO feature_events (visit_id, feature, step, at, ms) VALUES (?,?,?,?,NULL)",
+					(_v(base + i), feature, step, started + 10 + offset),
+				)
+	conn.commit()
+	conn.close()
+
+
+def _feature_rows(html: str) -> list[str]:
+	"""Feature keys of the rows of the features table, in order."""
+	table = re.search(r'<table class="adm-table adm-features">.*?</table>', html, re.S).group(0)
+	return re.findall(r'<tr[^>]*data-admin-feature="([a-z_]+)"', table)
+
+
+def test_features_table_lists_every_feature_with_data(admin, store):
+	for index, feature in enumerate(FEATURES):
+		_funnel_fill(store, feature, [(FEATURES[feature][0], index + 1)], base=100 * (index + 1))
+	html = admin.get("/admin/features?period=7d").text
+	rows = _feature_rows(html)
+	assert sorted(rows) == sorted(FEATURES)
+	assert rows[0] == "help", "most used first (help has 7 visitors)"
+	for label in display.FEATURE_LABELS.values():
+		assert label in html
+
+
+def test_features_table_shows_only_features_with_data(admin, store):
+	_fill(store)
+	html = admin.get("/admin/features?period=7d").text
+	assert _feature_rows(html) == ["nl_question", "search"]
+	table = re.search(r'<table class="adm-table adm-features">.*?</table>', html, re.S).group(0)
+	row = re.search(r'<tr[^>]*data-admin-feature="search".*?</tr>', table, re.S).group(0)
+	assert ">2<" in row, "visits 1 and 2 used search"
+	assert "—" in row, "no abandon rate without a first step: a dash, never 0 %"
+	assert not re.search(r"(?<!\d)0 %", table), "no 0 % for missing data"
+	assert "first to last step" in html, "the average time is explained"
+
+
+def test_feature_rows_load_the_funnel_with_htmx_and_without_js(admin, store):
+	_fill(store)
+	html = html_lib.unescape(admin.get("/admin/features?period=30d").text)
+	row = re.search(r'<tr[^>]*data-admin-feature="nl_question".*?</tr>', html, re.S).group(0)
+	link = re.search(r"<a [^>]*>", row).group(0)
+	assert 'href="/admin/features?period=30d&feature=nl_question' in link
+	assert 'hx-get="/admin/features/funnel?feature=nl_question&period=30d"' in link
+	assert 'hx-target="#funnel-panel"' in link
+	assert 'id="funnel-panel"' in html
+	assert "htmx-2.0.4.min.js?v=" in html
+
+
+def test_funnel_fragment_has_the_right_numbers(admin, store):
+	_funnel_fill(store, "nl_question", [("opened", 10), ("asked", 8), ("answered", 6), ("chart_shown", 3)])
+	response = admin.get("/admin/features/funnel?feature=nl_question&period=7d", headers={"HX-Request": "true"})
+	assert response.status_code == 200
+	assert response.headers["cache-control"] == "no-store"
+	fragment = response.text
+	assert "<html" not in fragment, "a fragment, not a page"
+	steps = re.search(r'<ol class="adm-funnel">.*?</ol>', fragment, re.S).group(0)
+	counts = [int(n) for n in re.findall(r'class="num adm-funnel-count">(\d+)<', steps)]
+	assert counts == [10, 8, 6, 3]
+	assert re.findall(r'class="num adm-funnel-rate">([^<]+)<', steps) == ["80 %", "75 %", "50 %"]
+	for label in ("Opened the question box", "Asked a question", "Got an answer", "Saw the chart"):
+		assert label in steps
+	assert "Questions in plain English" in fragment
+
+
+def test_full_page_opens_the_requested_funnel(admin, store):
+	_fill(store)
+	_funnel_fill(store, "search", [("opened", 4), ("started", 3)], base=200)
+	html = admin.get("/admin/features?period=7d&feature=search").text
+	panel = re.search(r'<section[^>]*id="funnel-panel".*?</section>', html, re.S).group(0)
+	assert "Live search" in panel
+	assert "Opened the page" in panel
+
+
+def test_funnel_failures_are_shown_apart_from_the_steps(admin, store):
+	_funnel_fill(
+		store,
+		"search",
+		[("opened", 5), ("estimated", 4), ("started", 4), ("first_page", 3), ("done", 2), ("blocked", 1), ("retried", 1)],
+	)
+	fragment = admin.get("/admin/features/funnel?feature=search&period=7d").text
+	steps = re.search(r'<ol class="adm-funnel">.*?</ol>', fragment, re.S).group(0)
+	assert "Blocked" not in steps and "Retried" not in steps
+	failures = re.search(r'<ul class="adm-failures">.*?</ul>', fragment, re.S).group(0)
+	assert "Blocked by the marketplace" in failures
+	assert "Retried in the other mode" in failures
+	assert re.findall(r'class="num adm-funnel-count">(\d+)<', failures) == ["1", "1"]
+	assert "Failures" in fragment and "not drop-off" in fragment
+
+
+@pytest.mark.parametrize("feature", ["../x", "nope", "", "search/../../etc"])
+def test_unknown_feature_is_404(admin, store, feature):
+	response = admin.get("/admin/features/funnel", params={"feature": feature, "period": "7d"})
+	assert response.status_code == 404
+	assert response.headers["cache-control"] == "no-store"
+
+
+def test_missing_feature_is_404(admin, store):
+	assert admin.get("/admin/features/funnel?period=7d").status_code == 404
+
+
+def test_unknown_feature_on_the_full_page_is_ignored(admin, store):
+	_fill(store)
+	response = admin.get("/admin/features?period=7d&feature=../x")
+	assert response.status_code == 200
+	assert "../x" not in response.text
+
+
+def test_empty_database_features_and_funnel(admin, store):
+	html = admin.get("/admin/features").text
+	assert "No feature used in this period yet." in html
+	assert "0 %" not in html and "NaN" not in html and "None" not in html
+	fragment = admin.get("/admin/features/funnel?feature=nl_question").text
+	assert "No visit used this feature in this period." in fragment
+	assert "0 %" not in fragment
+
+
+# --- Incidents et journal ----------------------------------------------------
+
+
+def _incidents_fill(store: AnalyticsStore) -> None:
+	"""One error, one warning group (×2) and one info event."""
+	conn = store.connect()
+	for at, kind, severity, target, message in [
+		(NOW - 3600, "nl_failed", "error", "nl_question", "A question failed (TimeoutError)"),
+		(NOW - 2 * DAY, "search_blocked", "warning", "search_api", "The marketplace blocked a live search"),
+		(NOW - 2 * DAY + 60, "search_blocked", "warning", "search_api", "The marketplace blocked a live search"),
+		(NOW - 3 * DAY, "rate_limited", "info", "/nl", "Question limit reached"),
+	]:
+		conn.execute(
+			"INSERT INTO incidents (at, kind, severity, target, message, fingerprint) VALUES (?,?,?,?,?,?)",
+			(at, kind, severity, target, message, f"{kind}:{target}"),
+		)
+	conn.commit()
+	conn.close()
+
+
+def _groups(html: str) -> str:
+	return re.search(r'<table class="adm-table adm-groups">.*?</table>', html, re.S).group(0)
+
+
+def test_incidents_default_shows_errors_and_warnings(admin, store):
+	_incidents_fill(store)
+	groups = _groups(admin.get("/admin/incidents?period=7d").text)
+	assert "Questions failing" in groups
+	assert "Search blocked" in groups
+	assert "Limit reached" not in groups
+	row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Search blocked.*?</tr>", groups, re.S).group(0)
+	assert ">2<" in row
+	assert "Dec 28, 15:00" in row and "Dec 28, 15:01" in row, "first and last, in the owner's zone"
+	error_row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Questions failing.*?</tr>", groups, re.S).group(0)
+	assert "open" in error_row
+
+
+def test_incidents_severity_filter(admin, store):
+	_incidents_fill(store)
+	groups = _groups(admin.get("/admin/incidents?period=7d&severity=error").text)
+	assert "Questions failing" in groups
+	assert "Search blocked" not in groups
+	info = _groups(admin.get("/admin/incidents?period=7d&severity=info").text)
+	assert "Limit reached" in info and "Questions failing" not in info
+
+
+def test_incidents_kind_filter(admin, store):
+	_incidents_fill(store)
+	groups = _groups(admin.get("/admin/incidents?period=7d&kind=search_blocked").text)
+	assert "Search blocked" in groups and "Questions failing" not in groups
+
+
+@pytest.mark.parametrize("query", ["severity=bogus", "kind=bogus", "severity=ERROR&kind=../x", "severity="])
+def test_unknown_incident_filters_are_ignored(admin, store, query):
+	_incidents_fill(store)
+	default = _groups(admin.get("/admin/incidents?period=7d").text)
+	response = admin.get(f"/admin/incidents?period=7d&{query}")
+	assert response.status_code == 200
+	assert _groups(response.text) == default
+	assert "bogus" not in response.text and "../x" not in response.text
+
+
+def test_filter_links_keep_the_period_and_the_other_filter(admin, store):
+	_incidents_fill(store)
+	html = html_lib.unescape(admin.get("/admin/incidents?period=30d&severity=error").text)
+	kinds = re.search(r'<nav class="adm-filter" aria-label="Kind".*?</nav>', html, re.S).group(0)
+	assert 'href="/admin/incidents?period=30d&severity=error&kind=search_blocked"' in kinds
+	period_nav = re.search(r'<nav class="adm-period".*?</nav>', html, re.S).group(0)
+	assert 'href="/admin/incidents?period=90d&severity=error"' in period_nav
+	severities = re.search(r'<nav class="adm-filter" aria-label="Severity".*?</nav>', html, re.S).group(0)
+	assert re.search(r'href="/admin/incidents\?period=30d&severity=error"[^>]*aria-current="true"', severities)
+
+
+def test_journal_is_capped_at_200_rows_newest_first(admin, store):
+	conn = store.connect()
+	for i in range(250):
+		conn.execute(
+			"INSERT INTO incidents (at, kind, severity, target, message, fingerprint) VALUES (?,?,?,?,?,?)",
+			(NOW - 60 * i, "server_error", "error", f"/p{i}", "Unhandled ValueError", f"server_error:/p{i}"),
+		)
+	conn.commit()
+	conn.close()
+	html = admin.get("/admin/incidents").text
+	journal = re.search(r'<table class="adm-table adm-journal">.*?</table>', html, re.S).group(0)
+	rows = re.findall(r"<tr>\s*<td", journal)
+	assert len(rows) == 200
+	assert journal.index("/p0<") < journal.index("/p1<"), "newest first"
+	assert "/p199<" in journal and "/p200<" not in journal
+	assert "Dec 30, 15:00" in journal, "times in the owner's zone"
+
+
+def test_journal_shows_info_events(admin, store):
+	_incidents_fill(store)
+	html = admin.get("/admin/incidents").text
+	journal = re.search(r'<table class="adm-table adm-journal">.*?</table>', html, re.S).group(0)
+	assert "Limit reached" in journal and "Questions failing" in journal
+
+
+def test_empty_database_incidents(admin, store):
+	html = admin.get("/admin/incidents").text
+	assert "No errors or warnings in this period." in html
+	assert "No server event recorded yet." in html
+	assert "0 %" not in html and "NaN" not in html and "None" not in html
+
+
+@pytest.mark.parametrize("path", ["/admin/features", "/admin/incidents", "/admin/features/funnel?feature=search"])
+def test_broken_database_new_views_say_unavailable(client, store, tmp_path, path):
+	response = client.post("/admin/login", data={"password": PASSWORD, "csrf_token": client.csrf}, follow_redirects=False)
+	assert response.status_code == 303
+	broken = tmp_path / "broken.sqlite"
+	broken.write_bytes(b"this is not a database at all" * 100)
+	service.set_analytics(service.Analytics(AnalyticsStore(broken), Notifier(topic=None)))
+	response = client.get(path)
+	assert response.status_code == 200
+	html = response.text
+	assert "Unavailable: the analytics database could not be read." in html
+	for empty in (
+		"No feature used in this period yet",
+		"No errors or warnings in this period",
+		"No server event recorded yet",
+		"No visit used this feature",
+		"No incident matches",
+	):
+		assert empty not in html, f"missing data must not read as zero or all good: {empty}"
+	assert "0 %" not in html
+
+
+# --- « Ne pas compter ce navigateur » ---------------------------------------
+
+
+@pytest.mark.parametrize("path", ["/admin", "/admin/visits", "/admin/features", "/admin/incidents"])
+def test_no_track_toggle_is_on_every_admin_page(admin, path):
+	html = admin.get(path).text
+	top = re.search(r'<header class="adm-top">.*?</header>', html, re.S).group(0)
+	button = re.search(r"<button[^>]*data-no-track[^>]*>", top).group(0)
+	assert 'type="button"' in button
+	assert 'aria-pressed="false"' in button
+	assert "Don&#39;t count this browser" in top or "Don't count this browser" in top
+	assert "this browser only" in top.lower()
+	assert re.search(r'src="/static/js/admin\.js\?v=[0-9a-f]{10}"', html)
+	assert "<script>" not in html and "onclick" not in html, "no inline script"
+
+
+def test_admin_js_is_the_only_writer_of_pms_no_track():
+	root = Path(__file__).resolve().parents[2] / "web"
+	writers = []
+	for path in [*root.rglob("*.js"), *root.rglob("*.html")]:
+		if "vendor" in path.parts:
+			continue
+		text = path.read_text(encoding="utf-8")
+		writes = re.search(
+			r"(?:setItem|removeItem)\s*\(\s*(?:['\"]pms_no_track|NO_TRACK)|pms_no_track['\"]?\]?\s*=(?!=)", text
+		)
+		if writes:
+			writers.append(path.relative_to(root).as_posix())
+	assert writers == ["static/js/admin.js"]
+	script = (root / "static" / "js" / "admin.js").read_text(encoding="utf-8")
+	assert "pms_no_track" in script
+	assert "setItem(" in script and "removeItem(" in script
+	assert "'1'" in script, "track.js reads exactly '1'"
+	assert "try" in script and "catch" in script
+
+
+def test_info_kind_under_the_default_severity_points_to_info(admin, store):
+	_incidents_fill(store)
+	html = admin.get("/admin/incidents?period=7d&kind=rate_limited").text
+	assert "No incident matches these filters in this period." in html
+	assert "choose Info" in html
+	info = _groups(admin.get("/admin/incidents?period=7d&kind=rate_limited&severity=info").text)
+	assert "Limit reached" in info
+
+
+def test_every_feature_and_step_has_a_label():
+	assert set(display.FEATURE_LABELS) == set(FEATURES)
+	assert set(display.STEP_LABELS) == {(feature, step) for feature, steps in FEATURES.items() for step in steps}

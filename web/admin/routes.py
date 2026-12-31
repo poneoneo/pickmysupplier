@@ -1,4 +1,4 @@
-"""Owner-only admin views: Overview (``/admin``) and Visits (``/admin/visits``).
+"""Owner-only admin views: Overview, Visits, Features (with funnels) and Incidents & log.
 
 Every page reads the analytics database through one read-only connection per
 request. A missing or broken database never gives a 500: each block falls back
@@ -10,15 +10,17 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from loguru import logger
 
 from web.admin import display
 from web.admin.auth import AdminRoute, admin_enabled, require_admin
 from web.analytics import queries
+from web.analytics.events import FEATURES
 from web.analytics.service import get_analytics
 from web.charts import chart_context
 from web.rendering import render
@@ -36,6 +38,14 @@ RECENT_INCIDENTS = 6
 TOP_PAGES = 6
 LAST_VISITS = 50
 SLOW_ABANDON = 0.3
+JOURNAL_ROWS = 200
+# Incident filters: anything else in the query string is ignored (no filter).
+SEVERITY_FILTERS: tuple[tuple[str, str], ...] = (
+	("", "Errors & warnings"),
+	("error", "Errors"),
+	("warning", "Warnings"),
+	("info", "Info"),
+)
 
 _now: Callable[[], float] = time.time
 
@@ -96,7 +106,15 @@ def _range_label(period: str, now: float, tz: ZoneInfo) -> str:
 	return f"{display.format_day(first)} – {display.format_day(last)}"
 
 
-def _render_view(request: Request, view: str, template: str, period: str, now: float, **context: Any) -> HTMLResponse:
+def _render_view(
+	request: Request,
+	view: str,
+	template: str,
+	period: str,
+	now: float,
+	keep: dict[str, str] | None = None,
+	**context: Any,
+) -> HTMLResponse:
 	"""Render an admin view with the shared top bar context.
 
 	:param request: current request
@@ -109,6 +127,8 @@ def _render_view(request: Request, view: str, template: str, period: str, now: f
 	:type period: str
 	:param now: instant the figures were computed at
 	:type now: float
+	:param keep: validated view parameters (filters, open funnel) the period and refresh links keep
+	:type keep: dict[str, str] | None
 	:param context: view-specific template variables
 	:type context: Any
 	:return: rendered page (never tracked)
@@ -116,11 +136,16 @@ def _render_view(request: Request, view: str, template: str, period: str, now: f
 	"""
 	tz = queries.admin_timezone()
 	path = next(p for key, p, _label in VIEWS if key == view)
+	keep = {key: value for key, value in (keep or {}).items() if value}
 	views = [
 		{"href": f"{p}?period={period}", "label": label, "current": key == view} for key, p, label in VIEWS
 	]
 	periods = [
-		{"href": f"{path}?period={key}", "label": display.PERIOD_LABELS[key], "current": key == period}
+		{
+			"href": f"{path}?{urlencode({'period': key, **keep})}",
+			"label": display.PERIOD_LABELS[key],
+			"current": key == period,
+		}
 		for key in queries.PERIODS
 	]
 	return render(
@@ -132,7 +157,7 @@ def _render_view(request: Request, view: str, template: str, period: str, now: f
 		period=period,
 		period_label=display.PERIOD_LABELS[period],
 		range_label=_range_label(period, now, tz),
-		refresh_href=f"{path}?period={period}",
+		refresh_href=f"{path}?{urlencode({'period': period, **keep})}",
 		heading=next(label for key, _p, label in VIEWS if key == view),
 		unavailable=display.UNAVAILABLE,
 		**context,
@@ -277,19 +302,26 @@ def _incidents(groups: list[dict], tz: ZoneInfo) -> list[dict]:
 	return items
 
 
-def _features(rows: list[dict]) -> list[dict]:
+def _features(rows: list[dict], keep_dropped: bool = False) -> list[dict]:
 	"""Features used in the period, most used first, with a time meter.
 
 	:param rows: ``queries.features_table`` rows
 	:type rows: list[dict]
-	:return: dicts ``label``, ``visitors``, ``avg``, ``meter`` (0-100, ``None`` without a time), ``abandon``,
-		``abandon_bad``
+	:param keep_dropped: also keep a feature used in the previous period only (it then shows ``▼ 100 %``)
+	:type keep_dropped: bool
+	:return: dicts ``feature``, ``label``, ``visitors``, ``avg``, ``meter`` (0-100, ``None`` without a time),
+		``abandon``, ``abandon_bad``, ``change`` (``display.change`` of the visitors)
 	:rtype: list[dict]
 	"""
-	used = sorted((r for r in rows if r["visitors"]), key=lambda r: -r["visitors"])
+	used = sorted(
+		(r for r in rows if r["visitors"] or (keep_dropped and r["visitors_prev"])),
+		key=lambda r: (-r["visitors"], -r["visitors_prev"]),
+	)
 	longest = max((r["avg_ms"] or 0 for r in used), default=0)
 	return [
 		{
+			"feature": r["feature"],
+			"change": display.change(r["visitors"], r["visitors_prev"]),
 			"label": display.FEATURE_LABELS.get(r["feature"], r["feature"]),
 			"visitors": r["visitors"],
 			"avg": display.format_duration(r["avg_ms"]),
@@ -406,4 +438,277 @@ def visits_page(request: Request, period: str | None = None) -> HTMLResponse:
 		referrers=referrers,
 		devices=devices,
 		last_visits=last_visits,
+	)
+
+
+def _feature_links(features: list[dict], period: str) -> list[dict]:
+	"""Add to each feature row the page link (no JS) and the HTMX link of its funnel.
+
+	:param features: ``_features`` rows
+	:type features: list[dict]
+	:param period: normalized period key
+	:type period: str
+	:return: the same rows with ``href`` and ``hx``
+	:rtype: list[dict]
+	"""
+	for row in features:
+		row["href"] = f"/admin/features?{urlencode({'period': period, 'feature': row['feature']})}#funnel-panel"
+		row["hx"] = f"/admin/features/funnel?{urlencode({'feature': row['feature'], 'period': period})}"
+	return features
+
+
+def _funnel(reader: _Reader, feature: str, period: str, now: float, table: list[dict] | None = None) -> dict:
+	"""Funnel of one feature: ordered steps with step-to-step conversion, and its failure steps apart.
+
+	:param reader: query runner
+	:type reader: _Reader
+	:param feature: key of ``FEATURES`` (already validated)
+	:type feature: str
+	:param period: normalized period key
+	:type period: str
+	:param now: current instant
+	:type now: float
+	:param table: ``queries.features_table`` rows when already read, to avoid a second read
+	:type table: list[dict] | None
+	:return: dict ``feature``, ``label``, ``steps`` (``label``, ``count``, ``width``, ``rate``), ``failures``
+		(``label``, ``count``), ``drop`` (biggest step-to-step loss or ``None``), ``visitors``, ``change``,
+		``has_data``
+	:rtype: dict
+	"""
+	counts = reader.get(queries.funnel, [], period, now, feature)
+	failed = reader.get(queries.funnel_failures, [], period, now, feature)
+	if table is None:
+		table = reader.get(queries.features_table, [], period, now)
+	row = next((r for r in table if r["feature"] == feature), None)
+	widest = max((n for _step, n in counts), default=0)
+	steps = []
+	for index, (step, count) in enumerate(counts):
+		previous = counts[index - 1][1] if index else None
+		ratio = count / previous if previous else None
+		steps.append(
+			{
+				"label": display.step_label(feature, step),
+				"count": count,
+				"width": round(count * 100 / widest) if widest else 0,
+				"rate": None if previous is None else display.format_percent(ratio),
+				"ratio": ratio,
+			}
+		)
+	losses = [(s["ratio"], i) for i, s in enumerate(steps) if s["ratio"] is not None and s["ratio"] < 1]
+	drop = None
+	if losses:
+		ratio, index = min(losses)
+		drop = {"before": steps[index - 1]["label"], "after": steps[index]["label"], "kept": display.format_percent(ratio)}
+	return {
+		"feature": feature,
+		"label": display.FEATURE_LABELS.get(feature, feature),
+		"steps": steps,
+		"failures": [{"label": display.step_label(feature, step), "count": n} for step, n in failed],
+		"drop": drop,
+		"visitors": row["visitors"] if row else 0,
+		"change": display.change(row["visitors"], row["visitors_prev"]) if row else None,
+		"has_data": any(n for _step, n in counts) or any(n for _step, n in failed),
+	}
+
+
+@router.get("/admin/features", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
+def features_page(request: Request, period: str | None = None, feature: str | None = None) -> HTMLResponse:
+	"""Features: every feature with data (visitors, average time, abandon, change) and one funnel open.
+
+	Without JavaScript, a row links back to this page with ``feature`` set; with it, HTMX loads the funnel
+	from ``/admin/features/funnel``. An unknown ``feature`` is ignored (the most used one is opened).
+
+	:param request: current request
+	:type request: Request
+	:param period: ``24h``, ``7d``, ``30d`` or ``90d`` (anything else = ``7d``)
+	:type period: str | None
+	:param feature: key of ``FEATURES`` whose funnel is open
+	:type feature: str | None
+	:return: rendered page
+	:rtype: HTMLResponse
+	"""
+	period = queries.normalize_period(period)
+	requested = feature if feature in FEATURES else None
+	now = _now()
+	reader = _Reader(get_analytics().connect_readonly())
+	try:
+		table = reader.get(queries.features_table, [], period, now)
+		features = _feature_links(_features(table, keep_dropped=True), period)
+		open_feature = requested or (features[0]["feature"] if features else None)
+		funnel = _funnel(reader, open_feature, period, now, table) if open_feature else None
+	finally:
+		if reader.conn is not None:
+			reader.conn.close()
+	return _render_view(
+		request,
+		"features",
+		"admin_features.html",
+		period,
+		now,
+		keep={"feature": requested or ""},
+		db_ok=reader.ok,
+		features=features,
+		open_feature=open_feature,
+		funnel=funnel,
+	)
+
+
+@router.get("/admin/features/funnel", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
+def funnel_fragment(request: Request, feature: str | None = None, period: str | None = None) -> Response:
+	"""HTMX fragment: the funnel of one feature. ``feature`` is checked against ``FEATURES`` before any query.
+
+	:param request: current request
+	:type request: Request
+	:param feature: key of ``FEATURES``
+	:type feature: str | None
+	:param period: ``24h``, ``7d``, ``30d`` or ``90d`` (anything else = ``7d``)
+	:type period: str | None
+	:return: ``_admin_funnel.html``, or a plain 404 (with the admin headers) for an unknown feature
+	:rtype: Response
+	"""
+	if feature not in FEATURES:
+		return PlainTextResponse("Not Found", status_code=404)
+	period = queries.normalize_period(period)
+	now = _now()
+	reader = _Reader(get_analytics().connect_readonly())
+	try:
+		funnel = _funnel(reader, feature, period, now)
+	finally:
+		if reader.conn is not None:
+			reader.conn.close()
+	return render(
+		request,
+		"_admin_funnel.html",
+		no_tracking=True,
+		db_ok=reader.ok,
+		funnel=funnel,
+		period_label=display.PERIOD_LABELS[period],
+		unavailable=display.UNAVAILABLE,
+	)
+
+
+def _incidents_href(period: str, severity: str | None, kind: str | None) -> str:
+	"""Link to the Incidents view with the given filters (empty ones left out).
+
+	:param period: normalized period key
+	:type period: str
+	:param severity: validated severity filter, or ``None``
+	:type severity: str | None
+	:param kind: validated kind filter, or ``None``
+	:type kind: str | None
+	:return: relative URL
+	:rtype: str
+	"""
+	params = {"period": period, "severity": severity or "", "kind": kind or ""}
+	return f"/admin/incidents?{urlencode({k: v for k, v in params.items() if v})}"
+
+
+def _groups(groups: list[dict], tz: ZoneInfo) -> list[dict]:
+	"""Incident groups, ready to show in the table.
+
+	:param groups: ``queries.incident_groups`` rows
+	:type groups: list[dict]
+	:param tz: owner's zone
+	:type tz: ZoneInfo
+	:return: dicts ``title``, ``target``, ``message``, ``severity``, ``severity_label``, ``count``, ``first``,
+		``last``, ``open``
+	:rtype: list[dict]
+	"""
+	return [
+		{
+			"title": display.kind_label(g["kind"]),
+			"target": g["target"] or "",
+			"message": g["message"] or "",
+			"severity": g["severity"],
+			"severity_label": display.SEVERITY_LABELS.get(g["severity"], g["severity"]),
+			"count": g["count"],
+			"first": display.format_time(g["first"], tz),
+			"last": display.format_time(g["last"], tz),
+			"open": g["open"],
+		}
+		for g in groups
+	]
+
+
+def _journal(rows: list[dict], tz: ZoneInfo) -> list[dict]:
+	"""Raw journal rows, formatted in the owner's zone.
+
+	:param rows: ``queries.journal`` rows, newest first
+	:type rows: list[dict]
+	:param tz: owner's zone
+	:type tz: ZoneInfo
+	:return: dicts ``time``, ``severity``, ``severity_label``, ``kind``, ``target``, ``message``
+	:rtype: list[dict]
+	"""
+	return [
+		{
+			"time": display.format_time(r["at"], tz),
+			"severity": r["severity"],
+			"severity_label": display.SEVERITY_LABELS.get(r["severity"], r["severity"]),
+			"kind": display.kind_label(r["kind"]),
+			"target": r["target"] or "",
+			"message": r["message"] or "",
+		}
+		for r in rows
+	]
+
+
+@router.get("/admin/incidents", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
+def incidents_page(
+	request: Request, period: str | None = None, severity: str | None = None, kind: str | None = None
+) -> HTMLResponse:
+	"""Incidents & log: incident groups (filterable by severity and kind), then the raw journal.
+
+	``severity`` must be ``error``, ``warning`` or ``info`` and ``kind`` a key of ``display.KIND_LABELS``
+	(the fixed list of kinds the site records); any other value is ignored. Without a severity, errors and
+	warnings are shown.
+
+	:param request: current request
+	:type request: Request
+	:param period: ``24h``, ``7d``, ``30d`` or ``90d`` (anything else = ``7d``)
+	:type period: str | None
+	:param severity: severity filter
+	:type severity: str | None
+	:param kind: incident kind filter
+	:type kind: str | None
+	:return: rendered page
+	:rtype: HTMLResponse
+	"""
+	period = queries.normalize_period(period)
+	severity = severity if severity in display.SEVERITY_LABELS else None
+	kind = kind if kind in display.KIND_LABELS else None
+	now = _now()
+	tz = queries.admin_timezone()
+	reader = _Reader(get_analytics().connect_readonly())
+	try:
+		groups = _groups(reader.get(queries.incident_groups, [], period, now, severity, kind), tz)
+		journal = _journal(reader.get(queries.journal, [], JOURNAL_ROWS), tz)
+	finally:
+		if reader.conn is not None:
+			reader.conn.close()
+	severity_filters = [
+		{"href": _incidents_href(period, value or None, kind), "label": label, "current": (value or None) == severity}
+		for value, label in SEVERITY_FILTERS
+	]
+	kind_filters = [{"href": _incidents_href(period, severity, None), "label": "All kinds", "current": kind is None}]
+	kind_filters += [
+		{"href": _incidents_href(period, severity, key), "label": label, "current": key == kind}
+		for key, label in display.KIND_LABELS.items()
+	]
+	return _render_view(
+		request,
+		"incidents",
+		"admin_incidents.html",
+		period,
+		now,
+		keep={"severity": severity or "", "kind": kind or ""},
+		db_ok=reader.ok,
+		filtered=severity is not None or kind is not None,
+		severity_filtered=severity is not None,
+		severity_filters=severity_filters,
+		kind_filters=kind_filters,
+		groups=groups,
+		journal=journal,
+		journal_rows=JOURNAL_ROWS,
+		tz_name=tz.key,
 	)
