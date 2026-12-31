@@ -5,12 +5,14 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="csrf-token" content="{{ csrf_token }}">
 	<title>{% block title %}PickMySupplier{% endblock %}</title>
+	{% block head %}{% endblock %}
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
 	<link rel="stylesheet" href="{{ static_url('css/site.css') }}">
 	<script src="{{ static_url('vendor/htmx-2.0.4.min.js') }}" defer></script>
 	<script src="{{ static_url('vendor/echarts-5.6.0.min.js') }}" defer></script>
+	{% if not no_tracking %}<script src="{{ static_url('js/track.js') }}" defer></script>{% endif %}
 	{% block scripts %}{% endblock %}
 </head>
 <body hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>

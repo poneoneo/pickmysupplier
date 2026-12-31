@@ -11,6 +11,7 @@ sessions/
 coverage.json
 htmlcov/
 logs/
+/analytics/
 *.log
 screenshots/
 graphify-out/
@@ -19,3 +20,6 @@ graphify-out/
 
 # Brainstorming mockups (local only)
 .superpowers/
+
+# Sorties locales du skill de design (captures, gabarits générés)
+.taste-skill/

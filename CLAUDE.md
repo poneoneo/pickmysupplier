@@ -124,6 +124,19 @@ sourcing_intel_cli_project/
 │   ├── rate_limit.py               #   limiteur à fenêtre glissante, en mémoire
 │   ├── charts.py                   #   light_option() / chart_context() : options ECharts thème clair
 │   ├── datasets_web.py             #   jeux de données ouvrables par un visiteur (exemple + les siens)
+│   ├── admin_password.py           #   `python -m web.admin_password` : produit ADMIN_PASSWORD_HASH (propriétaire seulement)
+│   ├── analytics/                  #   mesure d'audience anonyme (SQLite `analytics/analytics.sqlite`)
+│   │   ├── store.py                #     schéma + écritures : visites, étapes de fonctionnalités, incidents ; purge à 90 jours
+│   │   ├── events.py               #     validation stricte des événements reçus par POST /t
+│   │   ├── routes.py               #     POST /t : toujours 204, origine vérifiée, limites par visite/client
+│   │   ├── service.py              #     classe Analytics : relie store + notify, ne lève jamais d'exception
+│   │   ├── notify.py               #     notifications ntfy (visites regroupées, incidents dédoublonnés)
+│   │   └── queries.py              #     requêtes en lecture seule du tableau de bord
+│   ├── admin/                      #   page /admin réservée au propriétaire (textes en anglais)
+│   │   ├── passwords.py            #     hachage scrypt (bibliothèque standard)
+│   │   ├── auth.py                 #     connexion : 5 essais / 15 min, session 12 h, 404 sans hash configuré
+│   │   ├── display.py              #     fuseau du propriétaire, durées, variations, options ECharts
+│   │   └── routes.py               #     vues Overview, Visits, Features (entonnoirs), Incidents & log
 │   ├── routes/                     #   pages.py (Home, Help, world.json), explore.py, nl.py (questions),
 │   │                                 search.py (relevés en direct), credits.py (pastille + formulaire de clé)
 │   ├── templates/                  #   base.html, home/help/explore/search.html + fragments HTMX (_*.html)
@@ -202,7 +215,7 @@ Tout ce que produit un scrape en direct est namespacé sous
 `web/sessions.py::session_id`) — l'hébergement public reçoit plusieurs
 visiteurs en même temps, donc sans cet espacement un visiteur pouvait voir
 les données scrapées par un autre ; voir
-`docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`
+`docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md`
 pour le détail.
 
 1. `proxies_providers.py` scrape les pages une par une, dans un thread du
@@ -267,6 +280,10 @@ GROQ_API_KEY=
 LOGURU_LEVEL=CRITICAL
 WEB_SECRET_KEY=
 WEB_HTTPS_ONLY=1
+NTFY_URL=https://ntfy.sh
+NTFY_TOPIC=
+ADMIN_PASSWORD_HASH=
+ADMIN_TIMEZONE=America/Toronto
 ```
 
 - `WEB_SECRET_KEY` signe les cookies de session du site (`web/main.py`).
@@ -277,6 +294,17 @@ WEB_HTTPS_ONLY=1
   En local, optionnelle (avertissement dans les logs).
 - `WEB_HTTPS_ONLY=1` réserve le cookie de session au HTTPS : toujours `1` en
   production, à laisser vide en local (http://localhost).
+- `NTFY_URL` (défaut `https://ntfy.sh`) et `NTFY_TOPIC` : notifications ntfy.
+  Sans `NTFY_TOPIC`, aucune notification. Le sujet doit être long et aléatoire
+  (généré sur le serveur : `python -c "import secrets; print('pms-' +
+  secrets.token_urlsafe(18))"`) — quiconque le connaît peut lire les alertes.
+- `ADMIN_PASSWORD_HASH` : hachage scrypt du mot de passe admin, produit par
+  `python -m web.admin_password` (lancé par le propriétaire), qui l'affiche
+  entre apostrophes : à coller **avec** les apostrophes dans
+  `deploy/.env`, car Compose interpole les `$`. Vide ou absent : toutes les
+  adresses `/admin*` répondent 404. Le changer déconnecte l'admin.
+- `ADMIN_TIMEZONE` (défaut `America/Toronto`) : fuseau d'affichage de la page
+  admin.
 - `SCRAPINGBEE_API_KEY` : filet de sécurité pour les tests locaux de
   l'auteur seulement, **jamais** sur le serveur (voir Historique,
   2026-09-06). Modèle du fichier serveur : `deploy/.env.example`.
@@ -513,6 +541,32 @@ le numéro, relancer `python -m pytest`, puis commit.
   pas une syntaxe refusée ; (2) versionner les fichiers statiques
   (`?v=<hash>`) sinon les navigateurs gardent l'ancien CSS/JS après un
   déploiement.
+
+- **Page admin et mesure d'audience le 2026-12-30** — le propriétaire veut
+  savoir si le site est visité et ce qui casse, sans traqueur tiers.
+  Mesure **maison et anonyme** (`web/analytics/`, SQLite
+  `analytics/analytics.sqlite`, volume Docker `analytics`) ; spec :
+  `docs/design/specs/2026-12-30-admin-analytics-design.md`.
+  **Jamais stockés** : adresse IP, texte saisi (mots-clés, questions, clé
+  ScrapingBee), référent complet (domaine seulement), identifiant de session
+  (`pms_session`) ; la clé de client reste en mémoire. Do Not Track / Global
+  Privacy Control et le bouton « Don't count this browser » sont respectés :
+  sans identifiant de visite, aucune étape serveur n'est enregistrée.
+  Journal d'accès d'Uvicorn désactivé (`--no-access-log` dans le
+  `Dockerfile`) pour tenir la promesse « aucune IP » (Caddy n'a pas de
+  directive `log`, donc ne journalise pas les requêtes) ; un échec de
+  question en langage naturel n'est journalisé que par son type
+  d'exception. `POST /t` a aussi un budget global de 3000 événements/min
+  (au pire une panne de mesure, jamais un disque plein) et ignore les
+  événements d'une visite inconnue (sans `start`).
+  Rétention de **90 jours**. Notifications ntfy : une par visite, résumé
+  horaire au-delà de 10 visites par heure, le même incident au plus une fois
+  par 15 minutes, `error`/`warning` notifiés, `info` jamais, délai d'envoi 5 s.
+  Page `/admin` (anglais, `noindex`, `no-store`) : mot de passe haché en
+  scrypt (`ADMIN_PASSWORD_HASH`), 5 essais par 15 minutes, session de 12 h,
+  révoquée à la déconnexion, au redémarrage/déploiement et au changement du
+  hash ; **404** partout si le hash n'est pas configuré. Le propriétaire se
+  reconnecte donc après chaque déploiement.
 
 ## Prochaines étapes possibles (non commencées)
 

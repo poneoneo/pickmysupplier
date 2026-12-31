@@ -4,7 +4,7 @@
 	{% if examples %}
 	<ul class="examples">
 		{% for e in examples %}
-		<li><button type="button" class="example-q" data-question="{{ e.question }}" data-chart="{{ e.chart_value }}">{{ e.question }} <span class="note">({{ e.chart }})</span></button></li>
+		<li><button type="button" class="example-q" data-feature="nl_question" data-step="opened" data-question="{{ e.question }}" data-chart="{{ e.chart_value }}">{{ e.question }} <span class="note">({{ e.chart }})</span></button></li>
 		{% endfor %}
 	</ul>
 	{% endif %}
@@ -12,7 +12,7 @@
 		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 		<input type="hidden" name="dataset" value="{{ form.dataset }}">
 		<label class="field grow">Your question
-			<input type="text" name="question" maxlength="500" placeholder="e.g. what are the 5 best-rated suppliers in China?" autocomplete="off" required>
+			<input type="text" name="question" data-feature="nl_question" data-step="opened" maxlength="500" placeholder="e.g. what are the 5 best-rated suppliers in China?" autocomplete="off" required>
 		</label>
 		<label class="field">Chart
 			<select name="chart">
@@ -25,7 +25,7 @@
 				<option value="map">World map</option>
 			</select>
 		</label>
-		<button class="button primary" type="submit">Search</button>
+		<button class="button primary" type="submit" data-feature="nl_question" data-step="asked">Search</button>
 		<span id="nl-busy" class="htmx-indicator" role="status">Searching…</span>
 	</form>
 	<div id="nl-result" aria-live="polite"></div>

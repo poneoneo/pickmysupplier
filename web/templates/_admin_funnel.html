@@ -1,0 +1,31 @@
+{#- Funnel of one feature (HTMX fragment, also included by admin_features.html): steps, then failures and retries apart. -#}
+{% import "_admin_macros.html" as m %}
+<h2 id="funnel-title">{{ funnel.label }}</h2>
+{% if not db_ok %}
+{{ m.unavailable(unavailable) }}
+{% elif not funnel.has_data %}
+<p class="adm-why">Steps a visit goes through, last {{ period_label }}.</p>
+{{ m.empty("No visit used this feature in this period.") }}
+{% else %}
+<p class="adm-why"><span class="num">{{ funnel.visitors }}</span> visitor{{ "" if funnel.visitors == 1 else "s" }} in the last {{ period_label }}
+{%- if funnel.change %} · <span class="adm-change adm-change-{{ funnel.change.direction }}">{{ funnel.change.text }}</span> vs the previous {{ period_label }}{% endif %}.
+Each step counts the visits that reached it; the percentage is the share of visits at the step before that also reached this one.</p>
+<ol class="adm-funnel">
+	{%- for s in funnel.steps %}
+	<li>
+		{%- if not loop.first %}<span class="adm-funnel-step"><span class="num adm-funnel-rate">{{ s.rate }}</span> went on</span>{% endif %}
+		<span class="adm-funnel-bar"><i style="width:{{ s.width }}%" aria-hidden="true"></i><span class="adm-funnel-label">{{ s.label }}</span><span class="num adm-funnel-count">{{ s.count }}</span></span>
+	</li>
+	{%- endfor %}
+</ol>
+{% if funnel.drop %}<p class="adm-funnel-note">Biggest drop: from “{{ funnel.drop.before }}” to “{{ funnel.drop.after }}”, where <span class="num">{{ funnel.drop.kept }}</span> went on.</p>{% endif %}
+{% if funnel.failures %}
+<h3 class="adm-sub">Failures and retries</h3>
+<p class="adm-why">Visits that were blocked, refused or retried, counted apart: this is not drop-off, and a retry is a recovery.</p>
+<ul class="adm-failures">
+	{%- for f in funnel.failures %}
+	<li><span class="adm-sev adm-sev-warning" aria-hidden="true"></span><span>{{ f.label }}</span><span class="num adm-funnel-count">{{ f.count }}</span></li>
+	{%- endfor %}
+</ul>
+{% endif %}
+{% endif %}

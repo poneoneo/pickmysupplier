@@ -1,14 +1,12 @@
 # Dark Redesign, ECharts Migration, Aide Page, BYO ScrapingBee Key Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Restructure the Streamlit app into a dark-themed, multi-page navigation (Accueil/Explorer/Scraper/Aide), replace all Plotly charts with ECharts, and let visitors supply their own ScrapingBee API key with a clear banner when the shared demo key runs out of credits.
 
 **Architecture:** `app.py` moves from a single-page sidebar-plus-tabs layout to `st.navigation`/`st.Page` with four page functions defined in the same file (no `pages/` directory — `app.py` stays the single entry point). `chart_builder.py`'s `build_chart` changes its return type from a Plotly `go.Figure` to an ECharts `option` dict, rendered via `streamlit-echarts`'s `st_echarts`. `ScrapingBeeProxyProvider` gains an optional `api_key` override and raises a specific `ScrapingBeeQuotaExceeded` exception on HTTP 429, caught in the UI to flip a `st.session_state` flag that drives a persistent banner.
 
 **Tech Stack:** Streamlit ≥1.36 (`st.navigation`/`st.Page`), `streamlit-echarts` (ECharts option dicts), `numpy` (histogram binning, boxplot quartiles), existing pandas/SQLModel/loguru/Groq stack unchanged.
 
-**Spec:** `docs/superpowers/specs/2026-08-17-dark-ui-echarts-help-page-design.md`
+**Spec:** `docs/design/specs/2026-08-17-dark-ui-echarts-help-page-design.md`
 
 ## Global Constraints
 

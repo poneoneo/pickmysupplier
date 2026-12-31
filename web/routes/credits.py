@@ -10,6 +10,7 @@ from loguru import logger
 
 from sourcing_intel_cli.proxies_providers import ScrapingBeeKeyError
 from sourcing_intel_cli.scrapingbee_usage import fetch_credit_balance
+from web.analytics.service import get_analytics, visit_id_of
 from web.keys import key_store, mask_key
 from web.rate_limit import SlidingWindowLimiter, client_key
 from web.rendering import render
@@ -48,10 +49,14 @@ def balance_state(request: Request, key: str) -> dict[str, object]:
 	:rtype: dict[str, object]
 	"""
 	if not credits_limiter.allow(client_key(request.client.host if request.client else None)):
+		get_analytics().incident("rate_limited", "info", request.url.path, "Credits limit reached")
 		return {"state": "unavailable"}
 	try:
 		balance = fetch_credit_balance(key)
 	except ScrapingBeeKeyError as error:
+		if key_store.mark_refused(session_id(request), key):
+			get_analytics().server_step(visit_id_of(request), "key", "refused")
+			get_analytics().incident("key_refused", "warning", "credits", f"ScrapingBee key refused ({error.reason})")
 		return {"state": "refused", "reason": QUOTA_MESSAGE if error.reason == "quota" else INVALID_MESSAGE}
 	except RuntimeError:
 		logger.warning("ScrapingBee credit balance unavailable")

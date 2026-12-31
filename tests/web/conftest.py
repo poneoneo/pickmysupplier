@@ -51,6 +51,21 @@ def client_b(app):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_analytics(tmp_path, monkeypatch):
+	"""Every test writes analytics to its own temporary database, with notifications off."""
+	from web.analytics import service
+	from web.analytics.notify import Notifier
+	from web.analytics.store import AnalyticsStore
+
+	monkeypatch.delenv("NTFY_TOPIC", raising=False)
+	store = AnalyticsStore(tmp_path / "isolated-analytics" / "analytics.sqlite")
+	service.set_analytics(service.Analytics(store, Notifier(topic=None)))
+	yield
+	service.set_analytics(None)
+	store.close()
+
+
+@pytest.fixture(autouse=True)
 def _offline_demo(monkeypatch):
 	"""Never call Groq while building the example dataset; reset the Home chart cache."""
 	from web.routes import pages

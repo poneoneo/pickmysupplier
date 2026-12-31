@@ -50,6 +50,7 @@ class KeyStore:
 		self._lock = threading.Lock()
 		self._entries: OrderedDict[str, tuple[str, float]] = OrderedDict()
 		self._writes = 0
+		self._refused: set[str] = set()
 
 	def _purge_expired(self, now: float) -> None:
 		"""Drop every expired entry (caller holds the lock).
@@ -61,6 +62,7 @@ class KeyStore:
 		"""
 		for sid in [s for s, (_, seen) in self._entries.items() if now - seen > self._ttl]:
 			del self._entries[sid]
+			self._refused.discard(sid)
 
 	def _live(self, session_id: str, now: float, touch: bool) -> str | None:
 		"""Return the live key of a session, lazily dropping it if expired (lock held).
@@ -80,6 +82,7 @@ class KeyStore:
 		key, seen = entry
 		if now - seen > self._ttl:
 			del self._entries[session_id]
+			self._refused.discard(session_id)
 			return None
 		if touch:
 			self._entries[session_id] = (key, now)
@@ -103,12 +106,13 @@ class KeyStore:
 		now = self._clock()
 		with self._lock:
 			self._entries[session_id] = (key, now)
+			self._refused.discard(session_id)
 			self._entries.move_to_end(session_id)
 			self._writes += 1
 			if self._writes % _SWEEP_EVERY == 0:
 				self._purge_expired(now)
 			while len(self._entries) > self._max:
-				self._entries.popitem(last=False)
+				self._refused.discard(self._entries.popitem(last=False)[0])
 		return key
 
 	def get(self, session_id: str) -> str | None:
@@ -132,6 +136,25 @@ class KeyStore:
 		"""
 		with self._lock:
 			self._entries.pop(session_id, None)
+			self._refused.discard(session_id)
+
+	def mark_refused(self, session_id: str, key: str) -> bool:
+		"""Remember that the session's current key was refused, and say whether this is news.
+
+		The flag is reset when a new key is stored, so each refused key is reported once.
+
+		:param session_id: anonymous session id
+		:type session_id: str
+		:param key: the key that was refused (ignored if it is no longer the stored one)
+		:type key: str
+		:return: True the first time this stored key is marked, else False
+		:rtype: bool
+		"""
+		with self._lock:
+			if self._live(session_id, self._clock(), touch=False) != key or session_id in self._refused:
+				return False
+			self._refused.add(session_id)
+			return True
 
 	def masked(self, session_id: str) -> str | None:
 		"""Return the displayable form of the key: four dots and its last 4 characters.

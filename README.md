@@ -96,6 +96,9 @@ it — this one is its logical continuation.
   depending on the target site's availability.
 - **One database per search**: two different searches never
   mix their results, dataset selector in the interface.
+- **Owner-only admin page** with anonymous, in-house audience measurement
+  (no third-party tracker, no IP or typed text stored, 90-day retention) and
+  push alerts when something breaks.
 - **"Bring your own key" ScrapingBee key**: every visitor uses their own
   free key (no shared key on the site), kept in server memory only — with
   a step-by-step guide on the Help page to get one.
@@ -141,7 +144,7 @@ Everything a live scrape produces is namespaced under
 `sessions/<session_id>/` (one id per browser session) — the app is
 publicly hosted with several visitors at once, so without this isolation
 one visitor could see another's scraped data. See the design doc at
-[`docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`](docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md)
+[`docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md`](docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md)
 for the full rationale.
 
 ```

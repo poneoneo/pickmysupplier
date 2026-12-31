@@ -15,12 +15,12 @@
 		</select>
 	</label>
 	<label class="field">Quantity
-		<input type="text" name="quantity" inputmode="numeric" placeholder="e.g. 200" value="{{ form.quantity }}" autocomplete="off">
+		<input type="text" name="quantity" data-feature="explore_filters" data-step="changed" inputmode="numeric" placeholder="e.g. 200" value="{{ form.quantity }}" autocomplete="off">
 		{{ field_error("quantity-error", qty_error) }}
 	</label>
 	{% if not no_ratings %}
 	<label class="field">Min. rating
-		<input type="text" name="min_rating" inputmode="decimal" placeholder="0–5" value="{{ form.min_rating }}" autocomplete="off">
+		<input type="text" name="min_rating" data-feature="explore_filters" data-step="changed" inputmode="decimal" placeholder="0–5" value="{{ form.min_rating }}" autocomplete="off">
 		{{ field_error("rating-error", rating_error) }}
 	</label>
 	{% endif %}

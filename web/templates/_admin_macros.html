@@ -1,0 +1,41 @@
+{#- Shared pieces of the admin views: block heading, empty state, ranked list, status line. -#}
+
+{% macro head(title, why, id) -%}
+<h2 id="{{ id }}">{{ title }}</h2>
+<p class="adm-why">{{ why }}</p>
+{%- endmacro %}
+
+{% macro empty(text) -%}
+<p class="adm-empty">{{ text }}</p>
+{%- endmacro %}
+
+{% macro unavailable(text) -%}
+<p class="adm-empty adm-unavailable">{{ text }}</p>
+{%- endmacro %}
+
+{#- Explains the dashed incident markers; shown only when the chart has some. -#}
+{% macro legend(chart) -%}
+{% if chart.option.series[0].markLine and chart.option.series[0].markLine.data %}<p class="adm-legend"><span class="adm-key adm-key-error"></span>error <span class="adm-key adm-key-warning"></span>warning <span class="adm-key adm-key-info"></span>deploy</p>{% endif %}
+{%- endmacro %}
+
+{#- Ranked list; when the database is unreadable, says so instead of an empty state. -#}
+{% macro ranked(rows, empty_text, db_ok, unavailable_text) -%}
+{% if not db_ok %}{{ unavailable(unavailable_text) }}
+{% elif rows %}
+<ul class="adm-ranked">
+	{%- for r in rows %}
+	<li>
+		<span class="adm-ranked-label">{{ r.label }}</span>
+		<span class="adm-bar" aria-hidden="true"><i style="width:{{ r.percent }}%"></i></span>
+		<span class="num adm-ranked-count">{{ r.count }}</span>
+		<span class="num adm-ranked-share">{{ r.share }}</span>
+	</li>
+	{%- endfor %}
+</ul>
+{% else %}{{ empty(empty_text) }}{% endif %}
+{%- endmacro %}
+
+{% macro status_line(status, incidents_href) -%}
+<p class="adm-status adm-status-{{ status.level }}" role="status"><span class="adm-dot" aria-hidden="true"></span><span>{{ status.text }}
+{%- if status.level in ("error", "warning") %} <a href="{{ incidents_href }}">See incidents</a>{% endif %}</span></p>
+{%- endmacro %}

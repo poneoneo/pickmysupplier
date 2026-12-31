@@ -1,0 +1,39 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m %}
+{% block content %}
+{% if not db_ok %}{{ m.status_line({"level": "unknown", "text": unavailable ~ " The figures below are missing, not zero."}, "") }}{% endif %}
+
+<div class="adm-lead adm-features-layout">
+	<section class="adm-block" aria-labelledby="features-title">
+		{{ m.head("Features, most used first", "Choose a feature to see its steps and where visitors stop.", "features-title") }}
+		{% if not db_ok %}{{ m.unavailable(unavailable) }}
+		{% elif features %}
+		<div class="adm-scroll">
+			<table class="adm-table adm-features">
+				<thead><tr><th scope="col">Feature</th><th scope="col" class="r">Visitors</th><th scope="col">Average time</th><th scope="col" class="r">Abandon</th><th scope="col" class="r">vs previous {{ period_label }}</th></tr></thead>
+				<tbody>
+					{%- for f in features %}
+					<tr data-admin-feature="{{ f.feature }}"{% if f.feature == open_feature %} aria-current="true"{% endif %}>
+						<td><a href="{{ f.href }}" hx-get="{{ f.hx }}" hx-target="#funnel-panel" data-funnel-link>{{ f.label }}</a></td>
+						<td class="r num">{{ f.visitors }}</td>
+						<td>{% if f.meter is not none %}<span class="adm-meter" aria-hidden="true"><i style="width:{{ f.meter }}%"></i></span>{% endif %}<span class="num">{{ f.avg }}</span></td>
+						<td class="r num{% if f.abandon_bad %} adm-bad{% endif %}">{{ f.abandon }}</td>
+						<td class="r">{% if f.change %}<span class="adm-change adm-change-{{ f.change.direction }}">{{ f.change.text }}</span>{% else %}<span class="num">—</span>{% endif %}</td>
+					</tr>
+					{%- endfor %}
+				</tbody>
+			</table>
+		</div>
+		<p class="adm-foot">Visitors: visits that used the feature at least once. Average time: visible time on the page for Live search and the Help page; for the other features, the time from first to last step of a visit, never more than its visible time. CSV export is counted, not timed. Abandon: visits that began the feature without reaching its result; a blocked search is a failure, not an abandon. “—” means there is nothing to measure.</p>
+		{% else %}{{ m.empty("No feature used in this period yet.") }}{% endif %}
+	</section>
+
+	{#- Persistent live region, outside the swapped panel: admin.js announces only the new funnel's name. -#}
+	<p class="adm-sr" id="funnel-status" aria-live="polite"></p>
+	<section class="adm-block adm-funnel-panel" id="funnel-panel" aria-labelledby="funnel-title">
+		{% if funnel %}{% include "_admin_funnel.html" %}
+		{% elif not db_ok %}<h2 id="funnel-title">Steps</h2>{{ m.unavailable(unavailable) }}
+		{% else %}<h2 id="funnel-title">Steps</h2>{{ m.empty("The steps of a feature appear here once it has been used.") }}{% endif %}
+	</section>
+</div>
+{% endblock %}

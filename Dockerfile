@@ -32,7 +32,8 @@ COPY --chown=app:app . .
 # racine du projet — PermissionError en production sinon.
 # sessions/ (données scrapées par visiteur) et logs/ sont montés en volumes
 # par docker-compose ; les créer ici leur donne le bon propriétaire.
-RUN chown app:app /app && mkdir -p sessions logs && chown app:app sessions logs
+# analytics/ (mesure d'audience anonyme, SQLite) suit la même règle.
+RUN chown app:app /app && mkdir -p sessions logs analytics && chown app:app sessions logs analytics
 
 USER app
 EXPOSE 8000
@@ -42,5 +43,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 
 # Commande : le site FastAPI. Un seul worker : les sessions
 # visiteur vivent en mémoire du processus.
+# --no-access-log : le journal d'accès d'Uvicorn écrirait l'IP réelle et les
+# paramètres d'URL de chaque visiteur (promesse de la page Help : aucune IP).
 CMD ["python", "-m", "uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8000", \
-	"--proxy-headers", "--forwarded-allow-ips=*"]
+	"--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log"]

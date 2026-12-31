@@ -12,7 +12,8 @@ Internet ──443──▶ Caddy (HTTPS, certificat Let's Encrypt auto)
 
 web
    ├─ volume sessions/  (données par visiteur, purgées après 48 h)
-   └─ volume logs/
+   ├─ volume logs/
+   └─ volume analytics/  (mesure d'audience anonyme, purgée après 90 jours)
 ```
 
 ## Mises à jour : automatiques
@@ -56,6 +57,30 @@ python -c "import secrets; print(secrets.token_hex(32))"
 L'ancien service Streamlit (`app`, puis `classic`) n'existe plus ;
 `docker compose up --remove-orphans` (déjà dans `deploy.sh`) supprime son
 conteneur au premier déploiement.
+
+## Page admin et notifications
+
+Le volume `analytics/` garde la base de mesure d'audience entre deux
+déploiements. Pour activer la page `/admin` et les alertes (une seule fois) :
+
+1. Générer le hachage du mot de passe. Le plus simple : sur ton propre
+   ordinateur, depuis le dépôt, `python -m web.admin_password`. Alternative
+   sur le serveur (l'image contient Python) :
+   `docker compose -f deploy/docker-compose.yml exec -it web python -m web.admin_password`.
+   La commande affiche `ADMIN_PASSWORD_HASH='scrypt$…'`, entre apostrophes.
+2. Éditer `/opt/pickmysupplier/deploy/.env` : coller la ligne affichée **avec
+   ses apostrophes** (Compose interprète les `$`), et définir `NTFY_TOPIC` avec
+   un sujet long et aléatoire généré sur le serveur :
+   `python -c "import secrets; print('pms-' + secrets.token_urlsafe(18))"`.
+   `NTFY_URL` (`https://ntfy.sh`) et `ADMIN_TIMEZONE` (`America/Toronto`) ont
+   déjà une valeur par défaut.
+3. S'abonner à ce sujet dans l'application ntfy du téléphone.
+4. Redéployer (`deploy/deploy.sh`).
+
+Sans `ADMIN_PASSWORD_HASH`, toutes les adresses `/admin*` répondent 404 ; sans
+`NTFY_TOPIC`, aucune notification n'est envoyée. Les sessions admin sont
+révoquées à chaque redémarrage : **après chaque déploiement, se reconnecter**
+à `/admin`. Changer le hachage déconnecte aussi l'admin.
 
 ## Sécurité
 

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Admin · PickMySupplier{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block credits %}{% endblock %}
+{% block content %}
+<section class="prose">
+	<h1>Admin</h1>
+	<form class="search-form" method="post" action="/admin/login">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+		<label class="field" for="password">Password
+			<input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+		</label>
+		{% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+		<div><button type="submit">Sign in</button></div>
+	</form>
+</section>
+{% endblock %}

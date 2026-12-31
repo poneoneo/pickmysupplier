@@ -106,6 +106,9 @@ class Job:
 	:type error_reason: str | None
 	:param finished_at: end time (manager clock), None while running
 	:type finished_at: float | None
+	:param visit_id: anonymous audience-measurement visit id of the request that
+		started the job (never the session id), None if the visitor is not measured
+	:type visit_id: str | None
 	"""
 
 	id: str
@@ -121,6 +124,7 @@ class Job:
 	products: int = 0
 	error_reason: str | None = None
 	finished_at: float | None = None
+	visit_id: str | None = None
 
 	@property
 	def seconds_left(self) -> int | None:
@@ -299,6 +303,7 @@ class JobManager:
 		pages: int,
 		api_key: str,
 		dataset_suffix: str | None = None,
+		visit_id: str | None = None,
 	) -> Job:
 		"""Register a scrape and run it in the background.
 
@@ -323,6 +328,8 @@ class JobManager:
 		:type api_key: str
 		:param dataset_suffix: optional suffix (``[a-z0-9_]{1,16}``) of the dataset name
 		:type dataset_suffix: str | None
+		:param visit_id: audience-measurement visit id of the starting request, if any
+		:type visit_id: str | None
 		:return: snapshot of the new, running job
 		:rtype: Job
 		:raises ValueError: malformed session id or dataset suffix, unknown mode,
@@ -367,6 +374,7 @@ class JobManager:
 				pages=pages,
 				db_path=db_path,
 				started_at=now,
+				visit_id=visit_id,
 			)
 			self._jobs[job.id] = job
 			self._finished[job.id] = threading.Event()

@@ -4,8 +4,8 @@ Status: brouillon — décisions prises en chat le 2026-12-26, en attente de
 validation de la version écrite.
 
 Légende : **[décidé]** = choisi par l'utilisateur en chat ; **[proposé]** =
-proposé en chat par l'assistant et accepté sans modification ;
-**[choix de l'assistant]** = tranché en rédigeant ce document, pas discuté
+proposé pendant la conception et accepté sans modification ;
+**[choix de conception]** = tranché en rédigeant ce document, pas discuté
 en chat — à vérifier en priorité à la relecture ;
 **[à l'appréciation du constructeur]** = détail laissé à qui construit, sans
 effet sur ce que voit le visiteur.
@@ -98,8 +98,7 @@ voir §7.3, **[proposé]** CSS écrit à la main plutôt que Tailwind.
   `#f8fafc` fonds de cartes), accent vert sarcelle (`#0f766e`, clair
   `#14b8a6`), typographie Inter, **chiffres en police à chasse fixe**
   (IBM Plex Mono). Référence visuelle : la maquette « 2. Clair et
-  professionnel » (`.superpowers/brainstorm/…/style-visuel.html`, locale,
-  non committée). Les graphiques ECharts reprennent cette palette (thème
+  professionnel » (maquette locale, non committée). Les graphiques ECharts reprennent cette palette (thème
   clair, plus le thème « dark » officiel).
 - **Navigation** : `PickMySupplier` · Explore · Search · Help, et à droite
   la **pastille de crédits** (§5.6).
@@ -165,12 +164,12 @@ place sur la vue Explore — **[à l'appréciation du constructeur]**).
 ### 5.4 Explore — trouver le meilleur fournisseur [décidé]
 
 Une ligne du tableau = **une offre** (un produit d'un fournisseur), avec le
-nom du fournisseur bien visible **[choix de l'assistant]** : un même
+nom du fournisseur bien visible **[choix de conception]** : un même
 fournisseur peut avoir plusieurs offres à des prix et MOQ différents, et
 c'est l'offre que l'acheteur compare.
 
 **« Rating » = `review_score`** (moyenne des avis acheteurs, sur 5)
-**[choix de l'assistant]** : c'est la seule note présente dans **les deux**
+**[choix de conception]** : c'est la seule note présente dans **les deux**
 modes (`product_score` n'existe qu'en mode Search API).
 
 En haut : **sélecteur de jeu de données** (l'exemple, ou une recherche de
@@ -188,8 +187,8 @@ cette visite).
 les offres filtrées :
 - **Cheapest** — le prix le plus bas ;
 - **Best rated** — la meilleure note (à égalité : le plus d'avis, puis le
-  moins cher) **[choix de l'assistant]** ;
-- **Best balance** — règle **[choix de l'assistant]** (en chat : « une
+  moins cher) **[choix de conception]** ;
+- **Best balance** — règle **[choix de conception]** (en chat : « une
   petite règle, affichée telle quelle ») : *l'offre la moins chère parmi la
   meilleure moitié des offres notées* (moitié = note ≥ médiane des notes
   des offres filtrées). La règle est écrite telle quelle sous la carte
@@ -269,7 +268,7 @@ doivent tous rester verts.
   **[à l'appréciation du constructeur]**, les plus récentes stables au
   moment de l'ajout.
 - **HTMX** et **ECharts** servis comme fichiers statiques versionnés dans le
-  dépôt **[choix de l'assistant]** (pas de CDN à l'exécution — cohérent avec
+  dépôt **[choix de conception]** (pas de CDN à l'exécution — cohérent avec
   « un projet fixe qui ne bouge que par nécessité »). Polices : Google Fonts
   ou fichiers locaux **[à l'appréciation du constructeur]**.
 
@@ -286,7 +285,7 @@ fonctions pandas pures testées (par ex. `sourcing_intel_cli/best_picks.py`),
 
 ### 7.3 Style
 
-**[choix de l'assistant]** CSS écrit à la main avec des variables (`:root { --text:
+**[choix de conception]** CSS écrit à la main avec des variables (`:root { --text:
 #0f172a; --accent: #0f766e; … }`) plutôt que Tailwind : le site a 4 pages,
 et Tailwind en production demande une étape de compilation (binaire ou
 Node) dans le build Docker. Les variables gardent la porte ouverte à un
@@ -297,7 +296,7 @@ mode sombre.
 - Un relevé tourne dans un **thread** (pool limité) : Playwright est utilisé
   en mode synchrone (`sync_playwright`), qui ne peut pas tourner dans la
   boucle asyncio de FastAPI.
-- **Limites [choix de l'assistant]** : 1 relevé en cours par session ; **3 au maximum
+- **Limites [choix de conception]** : 1 relevé en cours par session ; **3 au maximum
   sur tout le serveur** (le VPS a 4 Go ; le 2026-12-26 un processus de
   l'utilisateur a été arrêté faute de mémoire sur sa machine — on reste
   prudent). Au-delà : message « Server busy, try again in a minute ».
@@ -310,7 +309,7 @@ mode sombre.
   (`run_quality_checks`) et l'insère (`add_*_to_db`) aussitôt. Le
   raccourcissement des noms (`product_naming`, un appel Groq groupé) se
   fait alors par page.
-- **Suivi côté navigateur [choix de l'assistant]** : HTMX interroge le serveur toutes
+- **Suivi côté navigateur [choix de conception]** : HTMX interroge le serveur toutes
   les ~2 s (`hx-trigger="every 2s"`) et reçoit uniquement les nouvelles
   lignes + l'état (page, temps restant, crédits). Plus simple que les
   websockets ou le streaming, et suffisant pour des pages qui arrivent
@@ -362,7 +361,7 @@ Même VPS, même `docker-compose.yml`, même Caddy, même GitHub Action.
    envoie `/classic/*` (websockets compris) au conteneur Streamlit et le
    reste au nouveau site. Les boutons de l'accueil pointent vers
    `/classic/…` pour Explore et Search. **La pastille de crédits
-   n'apparaît qu'à l'étape 3 [choix de l'assistant]** : avant, la clé se
+   n'apparaît qu'à l'étape 3 [choix de conception]** : avant, la clé se
    saisit dans `/classic` et les deux sites ne partagent pas de session —
    une pastille « Add my key » sur l'accueil serait trompeuse.
 2. **Explore** sur le nouveau site (jeu d'exemple + recherches faites sur

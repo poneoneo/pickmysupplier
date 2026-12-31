@@ -1,0 +1,56 @@
+{#- Owner-only admin layout: top bar (views, period, freshness, "Don't count this browser", log out). Never loads track.js. -#}
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="csrf-token" content="{{ csrf_token }}">
+	<meta name="robots" content="noindex">
+	<title>{{ heading }} · Admin · PickMySupplier</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
+	<link rel="stylesheet" href="{{ static_url('css/site.css') }}">
+	<link rel="stylesheet" href="{{ static_url('css/admin.css') }}">
+	<script src="{{ static_url('vendor/htmx-2.0.4.min.js') }}" defer></script>
+	<script src="{{ static_url('vendor/echarts-5.6.0.min.js') }}" defer></script>
+	<script src="{{ static_url('js/charts.js') }}" defer></script>
+	<script src="{{ static_url('js/admin.js') }}" defer></script>
+</head>
+<body class="adm">
+	<header class="adm-top">
+		<div class="adm-top-inner">
+			<div class="adm-brand">PickMySupplier<small>Admin</small></div>
+			<nav class="adm-views" aria-label="Admin views">
+				{%- for v in views %}
+				<a href="{{ v.href }}"{% if v.current %} aria-current="page"{% endif %}>{{ v.label }}</a>
+				{%- endfor %}
+			</nav>
+			<div class="adm-tools">
+				<nav class="adm-period" aria-label="Period">
+					{%- for p in periods %}
+					<a href="{{ p.href }}"{% if p.current %} aria-current="true"{% endif %}>{{ p.label }}</a>
+					{%- endfor %}
+				</nav>
+				<p class="adm-fresh">Updated <time data-updated>just now</time> · <a href="{{ refresh_href }}">Refresh</a></p>
+				{#- Shown by admin.js, the only place that writes localStorage["pms_no_track"] (read by track.js). -#}
+				<div class="adm-notrack" data-no-track-wrap hidden>
+					<button type="button" class="adm-switch" data-no-track aria-pressed="false" aria-describedby="no-track-note"><span class="adm-switch-mark" aria-hidden="true"></span>Don't count this browser</button>
+					<span class="adm-notrack-note" id="no-track-note" data-no-track-note>This browser only.</span>
+				</div>
+				<form class="adm-logout" method="post" action="/admin/logout">
+					<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+					<button type="submit">Log out</button>
+				</form>
+			</div>
+		</div>
+	</header>
+	<main class="adm-body">
+		<div class="adm-heading">
+			<h1>{{ heading }}</h1>
+			<p>Last {{ period_label }} · <span class="num">{{ range_label }}</span></p>
+		</div>
+		{% block content %}{% endblock %}
+	</main>
+</body>
+</html>

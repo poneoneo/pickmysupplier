@@ -26,8 +26,11 @@ class SlidingWindowLimiter:
 		self._clock = clock
 		self._hits: dict[str, deque[float]] = {}
 		self._lock = threading.Lock()
+		self._last_scan = float("-inf")
 
 	MAX_KEYS = 10_000
+	# A full scan costs O(keys): with many live keys it must not run on every call.
+	SCAN_INTERVAL_SECONDS = 1.0
 
 	def _live_hits(self, key: str, now: float) -> deque[float] | None:
 		"""Hits of ``key`` still inside the window, without creating the key (caller holds the lock).
@@ -52,16 +55,29 @@ class SlidingWindowLimiter:
 		return hits
 
 	def _evict_idle(self, now: float) -> None:
-		"""Forget keys with no hit left in the window once there are too many (caller holds the lock).
+		"""Forget idle keys once there are too many, scanning at most once per ``SCAN_INTERVAL_SECONDS``.
+
+		Caller holds the lock.
 
 		:param now: current time
 		:type now: float
 		:return: None
 		:rtype: None
 		"""
-		if len(self._hits) > self.MAX_KEYS:
-			for k in [k for k, h in self._hits.items() if not h or now - h[-1] >= self.window_seconds]:
-				del self._hits[k]
+		if len(self._hits) > self.MAX_KEYS and now - self._last_scan >= self.SCAN_INTERVAL_SECONDS:
+			self._last_scan = now
+			self._scan_idle(now)
+
+	def _scan_idle(self, now: float) -> None:
+		"""Delete every key with no hit left in the window (caller holds the lock).
+
+		:param now: current time
+		:type now: float
+		:return: None
+		:rtype: None
+		"""
+		for k in [k for k, h in self._hits.items() if not h or now - h[-1] >= self.window_seconds]:
+			del self._hits[k]
 
 	def has_room(self, key: str) -> bool:
 		"""Whether ``key`` could make a call now, without recording one or creating the key.

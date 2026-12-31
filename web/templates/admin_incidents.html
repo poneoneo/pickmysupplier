@@ -1,0 +1,68 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m %}
+{% block content %}
+{% if not db_ok %}{{ m.status_line({"level": "unknown", "text": unavailable ~ " The figures below are missing, not zero."}, "") }}{% endif %}
+
+<div class="adm-filters">
+	<nav class="adm-filter" aria-label="Severity">
+		<span class="adm-filter-label">Severity</span>
+		{%- for f in severity_filters %}
+		<a href="{{ f.href }}"{% if f.current %} aria-current="true"{% endif %}>{{ f.label }}</a>
+		{%- endfor %}
+	</nav>
+	<nav class="adm-filter" aria-label="Kind">
+		<span class="adm-filter-label">Kind</span>
+		{%- for f in kind_filters %}
+		<a href="{{ f.href }}"{% if f.current %} aria-current="true"{% endif %}>{{ f.label }}</a>
+		{%- endfor %}
+	</nav>
+</div>
+
+<section class="adm-block adm-section" aria-labelledby="groups-title">
+	{{ m.head("Incidents, grouped", "The same kind on the same target counts as one incident. Open: seen in the last 24 hours; otherwise resolved.", "groups-title") }}
+	{% if not db_ok %}{{ m.unavailable(unavailable) }}
+	{% elif groups %}
+	<div class="adm-scroll">
+		<table class="adm-table adm-groups">
+			<thead><tr><th scope="col">Incident</th><th scope="col">Severity</th><th scope="col" class="r">Count</th><th scope="col">First seen</th><th scope="col">Last seen</th><th scope="col">Status</th></tr></thead>
+			<tbody>
+				{%- for g in groups %}
+				<tr class="adm-sev-row-{{ g.severity }}">
+					<td class="adm-wrap"><strong>{{ g.title }}</strong>{% if g.target %} <span class="adm-target">{{ g.target }}</span>{% endif %}{% if g.message %}<small>{{ g.message }}</small>{% endif %}</td>
+					<td><span class="adm-sev adm-sev-{{ g.severity }}" aria-hidden="true"></span> {{ g.severity_label }}</td>
+					<td class="r num">{{ g.count }}</td>
+					<td class="num">{{ g.first }}</td>
+					<td class="num">{{ g.last }}</td>
+					<td>{% if g.open %}<em class="adm-open">open</em>{% else %}<span class="adm-resolved">resolved</span>{% endif %}</td>
+				</tr>
+				{%- endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% elif filtered %}{{ m.empty("No incident matches these filters in this period." ~ (" Limits reached and deploys are info: choose Info to see them." if not severity_filtered else "")) }}
+	{% else %}{{ m.empty("No errors or warnings in this period.") }}{% endif %}
+</section>
+
+<section class="adm-block adm-section" aria-labelledby="journal-title">
+	{{ m.head("Journal", "The last " ~ journal_rows ~ " server events, newest first, every severity, whatever the period and filters above. Times in " ~ tz_name ~ ".", "journal-title") }}
+	{% if not db_ok %}{{ m.unavailable(unavailable) }}
+	{% elif journal %}
+	<div class="adm-scroll">
+		<table class="adm-table adm-journal">
+			<thead><tr><th scope="col">Time</th><th scope="col">Severity</th><th scope="col">Kind</th><th scope="col">Target</th><th scope="col">Message</th></tr></thead>
+			<tbody>
+				{%- for j in journal %}
+				<tr>
+					<td class="num">{{ j.time }}</td>
+					<td><span class="adm-sev adm-sev-{{ j.severity }}" aria-hidden="true"></span> {{ j.severity_label }}</td>
+					<td>{{ j.kind }}</td>
+					<td class="adm-target">{{ j.target }}</td>
+					<td class="adm-wrap">{{ j.message }}</td>
+				</tr>
+				{%- endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% else %}{{ m.empty("No server event recorded yet.") }}{% endif %}
+</section>
+{% endblock %}

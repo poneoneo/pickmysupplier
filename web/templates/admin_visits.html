@@ -1,0 +1,66 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m %}
+{% block content %}
+{% if not db_ok %}{{ m.status_line({"level": "unknown", "text": unavailable ~ " The figures below are missing, not zero."}, "") }}{% endif %}
+
+<div class="adm-lead">
+	<section class="adm-block adm-chart-block" aria-labelledby="visits-title">
+		{{ m.head("Visits per " ~ ("hour" if period == "24h" else "day"), "Each visit counted once, on the " ~ ("hour" if period == "24h" else "day") ~ " it started; incidents are marked on the same timeline.", "visits-title") }}
+		{% if not db_ok %}{{ m.unavailable(unavailable) }}
+		{% elif visits_chart %}
+		{% with chart = visits_chart %}{% include "_chart.html" %}{% endwith %}
+		{{ m.legend(visits_chart) }}
+		{% else %}{{ m.empty("No visits in this period yet.") }}{% endif %}
+	</section>
+	<section class="adm-block" aria-labelledby="durations-title">
+		{{ m.head("How long visits last", "Visible time of each visit: time spent with the page on screen, not in a background tab.", "durations-title") }}
+		{% if not db_ok %}{{ m.unavailable(unavailable) }}
+		{% elif durations_chart %}
+		{% with chart = durations_chart %}{% include "_chart.html" %}{% endwith %}
+		{% else %}{{ m.empty("No visits in this period yet.") }}{% endif %}
+	</section>
+</div>
+
+<div class="adm-grid adm-grid-4">
+	<section class="adm-block" aria-labelledby="landing-title">
+		{{ m.head("Landing pages", "The first page of each visit.", "landing-title") }}
+		{{ m.ranked(landing, "No visits in this period yet.", db_ok, unavailable) }}
+	</section>
+	<section class="adm-block" aria-labelledby="pages-title">
+		{{ m.head("Pages viewed", "Every page view of the period.", "pages-title") }}
+		{{ m.ranked(pages, "No page views in this period yet.", db_ok, unavailable) }}
+	</section>
+	<section class="adm-block" aria-labelledby="ref-title">
+		{{ m.head("Where visitors come from", "The kind of site a visit came from; the full address is never stored.", "ref-title") }}
+		{{ m.ranked(referrers, "No visits in this period yet.", db_ok, unavailable) }}
+	</section>
+	<section class="adm-block" aria-labelledby="devices-title">
+		{{ m.head("Devices", "Desktop, mobile or tablet, from the screen size.", "devices-title") }}
+		{{ m.ranked(devices, "No visits in this period yet.", db_ok, unavailable) }}
+	</section>
+</div>
+
+<section class="adm-block adm-wide" aria-labelledby="last-title">
+	{{ m.head("Last 50 visits", "Most recent first. Only what the site measures: no address, nothing a visitor typed.", "last-title") }}
+	{% if not db_ok %}{{ m.unavailable(unavailable) }}
+	{% elif last_visits %}
+	<div class="adm-scroll">
+		<table class="adm-visits-table">
+			<thead><tr><th scope="col">Started</th><th scope="col">Landing page</th><th scope="col">Device</th><th scope="col">Came from</th><th scope="col" class="r">Pages</th><th scope="col" class="r">Visible time</th></tr></thead>
+			<tbody>
+				{%- for v in last_visits %}
+				<tr>
+					<td class="num">{{ v.time }}</td>
+					<td>{{ v.landing }}</td>
+					<td>{{ v.device }}</td>
+					<td>{{ v.referrer }}</td>
+					<td class="r num">{{ v.pages }}</td>
+					<td class="r num">{{ v.visible }}</td>
+				</tr>
+				{%- endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% else %}{{ m.empty("No visits in this period yet.") }}{% endif %}
+</section>
+{% endblock %}

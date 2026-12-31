@@ -1,0 +1,218 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>PickMySupplier · Compare suppliers</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Manrope:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* layout: promise left, the product working live on the right */
+:root{--bg:#f6f7f4;--panel:#ffffff;--ink:#0b1514;--muted:#5c6b69;--line:#dfe5e3;--line-soft:#eef2f1;--accent:#0d9488;--accent-wash:#e6f7f4;--accent-ink:#0b5f57;--shadow:0 30px 80px -30px rgba(3,30,27,.55);--sans:'Manrope',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;--display:'Space Grotesk',system-ui,sans-serif;--night:#06201d;--night-2:#0b2f2b;--mint:#5eead4}
+*{box-sizing:border-box} html,body{margin:0}
+body{font-family:var(--sans);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1160px;margin:0 auto;padding:0 40px}
+.demo{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}
+.demo-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.demo-kicker{display:block;font-size:12.5px;color:var(--muted)}
+.demo-query{font-size:17px}
+.replay{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer}
+.replay:hover{border-color:var(--accent);color:var(--accent)}
+.picks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.pick{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:2px;opacity:.35;transform:translateY(6px);transition:opacity .5s,transform .5s,border-color .4s,background .4s}
+.pick.lit{opacity:1;transform:none}
+.pick-l{font-size:12px;color:var(--muted)} .pick-s{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .pick-v{font-size:12.5px;color:var(--muted)}
+.hero-pick.lit{border-color:var(--accent);background:var(--accent-wash)}
+.hero-pick.lit .pick-l{color:var(--accent-ink,var(--accent));font-weight:600}
+.pick.flip{animation:flip .45s ease}
+@keyframes flip{0%{transform:translateY(0)}40%{transform:translateY(-4px);}100%{transform:none}}
+.qty{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin-bottom:12px;position:relative}
+.qty label{font-size:13.5px;font-weight:600}
+.qty input{accent-color:var(--accent);width:100%}
+.qty output{min-width:3ch;text-align:right;font-size:15px}
+.hint{position:absolute;right:48px;top:-22px;font-size:12px;color:var(--accent-ink,var(--accent));opacity:0;transform:translateY(4px);transition:.4s}
+.hint.show{opacity:1;transform:none}
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:1.6fr 1.1fr .8fr .9fr .8fr;gap:8px;align-items:center;height:40px;font-size:13.5px;padding:0 6px;border-bottom:1px solid var(--line-soft)}
+.row.head{color:var(--muted);font-size:12px;height:32px}
+.row .r{text-align:right} .row small{color:var(--muted)}
+.rowbox{position:relative}
+.rowbox .row{position:absolute;left:0;right:0;opacity:0;transition:transform .55s cubic-bezier(.2,.7,.2,1),opacity .4s,background .4s}
+.rowbox .row.in{opacity:1}
+.rowbox .row.in.out{opacity:.28}
+.rowbox .row.is-balance{background:var(--accent-wash);border-radius:8px}
+.demo-foot{font-size:12px;color:var(--muted);margin:10px 0 0}
+@media (max-width: 900px){.nav{gap:14px;flex-wrap:wrap;height:auto;padding-top:14px;padding-bottom:14px}.nav span{font-size:13.5px}.hero-grid,.collect{grid-template-columns:1fr!important}.cta{flex-direction:column;align-items:flex-start;gap:16px}.steps{grid-template-columns:1fr!important}.wrap{padding:0 16px}.row{grid-template-columns:1.5fr .9fr .7fr .8fr;font-size:12.5px}.row>span:nth-child(2){display:none}.qty{grid-template-columns:1fr auto}.qty label{grid-column:1/-1}.qty input{min-height:44px}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+
+.nav{display:flex;align-items:center;gap:28px;height:64px;color:#cfe9e4} .nav b{color:#fff;font-family:var(--display)} .nav span{font-size:14.5px;opacity:.8}
+.top{background:radial-gradient(1200px 500px at 80% 0%,var(--night-2),var(--night));color:#fff}
+.hero{padding:56px 0 96px}
+.hero-grid{display:grid;grid-template-columns:1fr 1.2fr;gap:56px;align-items:center}
+h1{font-family:var(--display);font-size:clamp(36px,4.6vw,56px);line-height:1.02;max-width:14ch;letter-spacing:-.035em;margin:0 0 18px;font-weight:700}
+h1 em{font-style:normal;color:var(--mint)}
+.lead{font-size:18px;color:#b6d3ce;line-height:1.55;max-width:36ch;margin:0 0 28px}
+.btn{display:inline-block;padding:13px 20px;border-radius:999px;font-weight:700;text-decoration:none;margin-right:10px;transition:transform .15s}
+.btn.primary{background:var(--mint);color:var(--night)} .btn.primary:hover{transform:translateY(-2px)}
+.btn.ghost{color:#e6fffa;border:1px solid rgba(94,234,212,.45)}
+.top .demo{transform:rotate(-.6deg)}
+.section{padding:80px 0}
+h2{font-family:var(--display);font-size:34px;letter-spacing:-.02em;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 28px}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:0;position:relative;padding-top:26px}
+.steps::before{content:"";position:absolute;left:0;right:0;top:8px;height:2px;background:var(--line)}
+.step{position:relative;padding:0 28px 0 0}
+.step::before{content:"";position:absolute;top:-24px;left:0;width:14px;height:14px;border-radius:50%;background:var(--panel);border:2px solid var(--accent)}
+.step h3{margin:0 0 6px;font-size:17px}
+.step p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.5}
+.timer{margin-top:14px;height:6px;border-radius:999px;background:var(--line-soft);overflow:hidden}
+.timer i{display:block;height:100%;width:0;background:var(--accent);animation:grow 2.4s ease-out forwards}
+.step:nth-child(2) .timer i{animation-delay:.6s} .step:nth-child(3) .timer i{animation-delay:1.2s}
+@keyframes grow{to{width:100%}}
+.time{font-family:var(--mono);font-size:13px;margin-top:8px;display:block}
+.collect{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+.fields{display:flex;flex-wrap:wrap;gap:8px}
+.field{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;background:var(--panel);cursor:default;transition:border-color .2s,background .2s}
+.field:hover,.field:focus{border-color:var(--accent);background:var(--accent-wash);outline:none}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--panel);font-size:14.5px;display:grid;gap:8px}
+.card [data-f]{padding:2px 6px;border-radius:6px;transition:background .2s}
+.card [data-f].on{background:var(--accent-wash);box-shadow:inset 0 0 0 1px var(--accent)}
+.cta{display:flex;justify-content:space-between;align-items:center}
+.foot{padding:28px 0;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line)}
+</style></head><body><div class="top"><header class="wrap nav"><b>PickMySupplier</b><span>Explore</span><span>Search</span><span>Help</span></header><section class="hero"><div class="wrap hero-grid">
+<div><h1>Find the supplier that fits <em>your quantity</em></h1>
+<p class="lead">We collect the offers, you get the cheapest, the best rated and the best balance — for the number of units you actually need.</p>
+<a class="btn primary" href="/search">Start a search</a><a class="btn ghost" href="/explore?dataset=example">See the example</a></div>
+
+<div class="demo" id="demo" aria-label="Live example: bluetooth speakers compared by quantity">
+	<div class="demo-head">
+		<div><span class="demo-kicker">Example search</span><b class="demo-query">bluetooth speaker</b></div>
+		<button type="button" class="replay" id="replay">Replay</button>
+	</div>
+	<div class="picks" id="picks">
+		<div class="pick" data-k="cheapest"><span class="pick-l">Cheapest</span><b class="pick-s">—</b><span class="pick-v num">—</span></div>
+		<div class="pick" data-k="rated"><span class="pick-l">Best rated</span><b class="pick-s">—</b><span class="pick-v num">—</span></div>
+		<div class="pick hero-pick" data-k="balance"><span class="pick-l">Best balance</span><b class="pick-s">—</b><span class="pick-v num">—</span></div>
+	</div>
+	<div class="qty" id="qtywrap">
+		<label for="qty">Quantity you need</label>
+		<input type="range" id="qty" min="1" max="120" step="1" value="60" disabled>
+		<output id="qtyout" class="num">60</output>
+		<span class="hint" id="hint">Try it: drag the quantity</span>
+	</div>
+	<div class="rows" id="rows" role="table" aria-label="Offers">
+		<div class="row head" role="row"><span>Supplier</span><span>Country</span><span class="r">Min. order</span><span class="r">Rating</span><span class="r">Price</span></div>
+		<div class="rowbox" id="rowbox"></div>
+	</div>
+	<p class="demo-foot" id="foot">Sample data from the example dataset.</p>
+</div>
+
+</div></section></div>
+<section class="section"><div class="wrap">
+	<h2>How it works</h2><p class="sub">Three steps, about a minute per page of results.</p>
+	<div class="steps">
+		<div class="step"><h3>Type what you source</h3><p>Keywords and your free ScrapingBee key.</p><div class="timer"><i></i></div><span class="time">~10 s</span></div>
+		<div class="step"><h3>We collect the offers</h3><p>About 60 offers per page, stored as they arrive.</p><div class="timer"><i></i></div><span class="time">~40 s / page · 75 credits</span></div>
+		<div class="step"><h3>You compare</h3><p>Filter by quantity and rating, get the best picks.</p><div class="timer"><i></i></div><span class="time">instant</span></div>
+	</div>
+</div></section>
+<section class="section"><div class="wrap collect">
+	<div><h2>What we collect</h2><p class="sub">Hover a field to see it on a real offer.</p>
+		<div class="fields">
+			<span class="field" tabindex="0" data-k="price">Price range</span><span class="field" tabindex="0" data-k="moq">Minimum order</span>
+			<span class="field" tabindex="0" data-k="rating">Rating &amp; reviews</span><span class="field" tabindex="0" data-k="country">Country</span>
+			<span class="field" tabindex="0" data-k="years">Years as a supplier</span><span class="field" tabindex="0" data-k="sold">Units sold</span>
+		</div></div>
+	<div class="card" aria-label="Sample offer">
+		<b>Bluetooth speaker — demo model 07</b>
+		<span>Demo Supplier 10 · <span data-f="country">Turkey</span> · <span data-f="years">7 years</span></span>
+		<span><span data-f="price" class="num">$50.28 – 61.40</span> · min. order <span data-f="moq" class="num">50</span></span>
+		<span><span data-f="rating">4.7★ (242 reviews)</span> · <span data-f="sold">1,180 sold</span></span>
+	</div>
+</div></section>
+<section class="section"><div class="wrap cta"><div><h2>Ready to compare your own product?</h2><p class="sub" style="margin:0">Start with the free example, then run a search with your key.</p></div><div><a class="btn primary" href="/search">Start a search</a></div></div></section>
+<footer class="foot"><div class="wrap">Portfolio project — not affiliated with any marketplace.</div></footer>
+<script>
+document.querySelectorAll('.field').forEach(f => {
+	const on = v => document.querySelectorAll(`[data-f="${f.dataset.k}"]`).forEach(e => e.classList.toggle('on', v));
+	f.addEventListener('mouseenter', () => on(true)); f.addEventListener('mouseleave', () => on(false));
+	f.addEventListener('focus', () => on(true)); f.addEventListener('blur', () => on(false));
+});
+</script>
+
+<script>
+(() => {
+	const OFFERS = [{"supplier": "Demo Supplier 00", "price": 136.22, "moq": 1, "rating": 3.0, "reviews": 464, "country": "China"}, {"supplier": "Demo Supplier 01", "price": 174.17, "moq": 10, "rating": 4.8, "reviews": 797, "country": "India"}, {"supplier": "Demo Supplier 09", "price": 84.92, "moq": 100, "rating": 4.3, "reviews": 687, "country": "India"}, {"supplier": "Demo Supplier 12", "price": 91.27, "moq": 5, "rating": 4.2, "reviews": 59, "country": "India"}, {"supplier": "Demo Supplier 13", "price": 106.46, "moq": 1, "rating": 3.8, "reviews": 240, "country": "United States"}, {"supplier": "Demo Supplier 10", "price": 50.28, "moq": 50, "rating": 4.7, "reviews": 242, "country": "Turkey"}, {"supplier": "Demo Supplier 14", "price": 88.79, "moq": 20, "rating": 3.9, "reviews": 486, "country": "India"}, {"supplier": "Demo Supplier 15", "price": 84.09, "moq": 20, "rating": 3.1, "reviews": 497, "country": "United States"}, {"supplier": "Demo Supplier 11", "price": 31.02, "moq": 50, "rating": 3.9, "reviews": 476, "country": "Vietnam"}];
+	const ROW_H = 40;
+	const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const box = document.getElementById('rowbox');
+	const qty = document.getElementById('qty');
+	const out = document.getElementById('qtyout');
+	const hint = document.getElementById('hint');
+	const foot = document.getElementById('foot');
+	const money = v => '$' + v.toFixed(2);
+	const els = OFFERS.map((o, i) => {
+		const r = document.createElement('div');
+		r.className = 'row';
+		r.setAttribute('role', 'row');
+		r.innerHTML = `<span>${o.supplier}</span><span>${o.country}</span><span class="r num">${o.moq}</span><span class="r num">${o.rating.toFixed(1)} <small>(${o.reviews})</small></span><span class="r num">${money(o.price)}</span>`;
+		r.style.transform = `translateY(${i * ROW_H}px)`;
+		box.appendChild(r);
+		return r;
+	});
+	box.style.height = (OFFERS.length * ROW_H) + 'px';
+
+	function picks(eligible) {
+		if (!eligible.length) return {};
+		const byPrice = [...eligible].sort((a, b) => a.price - b.price);
+		const byRating = [...eligible].sort((a, b) => b.rating - a.rating || b.reviews - a.reviews || a.price - b.price);
+		const ratings = eligible.map(o => o.rating).sort((a, b) => a - b);
+		const m = ratings.length;
+		const median = m % 2 ? ratings[(m - 1) / 2] : (ratings[m / 2 - 1] + ratings[m / 2]) / 2;
+		const balance = byPrice.find(o => o.rating >= median);
+		return { cheapest: byPrice[0], rated: byRating[0], balance };
+	}
+
+	function setPick(key, o) {
+		const card = document.querySelector(`.pick[data-k="${key}"]`);
+		const s = card.querySelector('.pick-s'), v = card.querySelector('.pick-v');
+		const next = o ? o.supplier : 'No offer', val = o ? `${money(o.price)} · ${o.rating.toFixed(1)}★` : 'raise the quantity';
+		if (s.textContent === next) return;
+		card.classList.remove('flip'); void card.offsetWidth; card.classList.add('flip');
+		s.textContent = next; v.textContent = val;
+	}
+
+	function update(q, animateRows = true) {
+		out.textContent = q;
+		const eligible = OFFERS.filter(o => o.moq <= q);
+		const order = [...OFFERS].sort((a, b) => (a.moq <= q) === (b.moq <= q) ? a.price - b.price : (a.moq <= q ? -1 : 1));
+		order.forEach((o, rank) => {
+			const el = els[OFFERS.indexOf(o)];
+			el.classList.toggle('out', o.moq > q);
+			el.style.transitionDuration = (animateRows && !reduce) ? '' : '0s';
+			el.style.transform = `translateY(${rank * ROW_H}px)`;
+		});
+		const p = picks(eligible);
+		setPick('cheapest', p.cheapest); setPick('rated', p.rated); setPick('balance', p.balance);
+		els.forEach(e => e.classList.remove('is-balance'));
+		if (p.balance) els[OFFERS.indexOf(p.balance)].classList.add('is-balance');
+		const hidden = OFFERS.length - eligible.length;
+		foot.textContent = hidden ? `${hidden} offer${hidden > 1 ? 's' : ''} need more than ${q} units — shown faded. Sample data.` : 'Every offer fits this quantity. Sample data.';
+	}
+
+	function play() {
+		qty.disabled = true; qty.value = 60; hint.classList.remove('show');
+		document.querySelectorAll('.pick').forEach(c => c.classList.remove('lit', 'flip'));
+		document.querySelectorAll('.pick-s,.pick-v').forEach(e => e.textContent = '—');
+		if (reduce) { els.forEach(e => e.classList.add('in')); update(60, false); finish(); return; }
+		els.forEach(e => e.classList.remove('in', 'is-balance', 'out'));
+		els.forEach((e, i) => setTimeout(() => e.classList.add('in'), 250 + i * 170));
+		setTimeout(() => update(60), 250 + els.length * 170 + 250);
+		setTimeout(() => document.querySelectorAll('.pick').forEach((c, i) => setTimeout(() => c.classList.add('lit'), i * 220)), 250 + els.length * 170 + 600);
+		setTimeout(finish, 250 + els.length * 170 + 1500);
+	}
+	function finish() {
+		document.querySelectorAll('.pick').forEach(c => c.classList.add('lit'));
+		qty.disabled = false; hint.classList.add('show');
+	}
+	qty.addEventListener('input', () => { hint.classList.remove('show'); update(+qty.value); });
+	document.getElementById('replay').addEventListener('click', play);
+	play();
+})();
+</script>
+</body></html>
