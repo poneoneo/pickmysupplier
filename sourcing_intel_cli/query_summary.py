@@ -8,7 +8,7 @@ import pandas as pd
 
 from .chart_builder import country_display_name
 from .data_coverage import FIELD_LABELS, FLAG_COLUMNS
-from .nl_search import applied_filters
+from .nl_search import CERTIFICATIONS, applied_filters, split_certifications
 
 _LABELS = {
 	**FIELD_LABELS,
@@ -29,6 +29,8 @@ _OPS = {
 	"==": "is", "!=": "is not", "in": "is", "contains": "contains",
 	"<": "<", "<=": "≤", ">": ">", ">=": "≥",
 }
+
+_CERTIFICATION_OPS = {"==": "include", "in": "include", "contains": "include", "!=": "do not include"}
 
 
 def _label(column: str) -> str:
@@ -62,6 +64,8 @@ def _value(column: str, op: str, value: object) -> str:
 		return f"{value:,}"
 	if column == "country_name" and op != "contains":
 		return country_display_name(str(value))
+	if column == CERTIFICATIONS and op != "contains":
+		return " and ".join(split_certifications(value)) or "none"
 	return str(value)
 
 
@@ -79,6 +83,10 @@ def _filter_phrase(item: dict) -> str:
 	values = [_value(column, op, v) for v in (raw if isinstance(raw, list) else [raw]) if v is not None]
 	values = list(dict.fromkeys(values))
 	text = " or ".join([", ".join(values[:-1]), values[-1]] if len(values) > 1 else values) or "(empty)"
+	if column == CERTIFICATIONS and op in _CERTIFICATION_OPS:
+		if text == "none":
+			return "at least one certification" if op == "!=" else "no certifications"
+		return f"certifications {_CERTIFICATION_OPS[op]} {text}"
 	return f"{_label(column)} {_OPS[op]} {text}"
 
 

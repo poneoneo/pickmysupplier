@@ -83,7 +83,7 @@ def test_malformed_spec_gives_nothing(spec: object):
 def test_contains_matches_any_value_of_a_list():
 	df = pd.DataFrame({"certifications": ["CE,FDA", "RoHS", "FDA", None]})
 	spec = {"filters": [{"column": "certifications", "op": "contains", "value": ["CE", "RoHS"]}]}
-	assert describe_query_spec(df, spec) == ["certifications contains CE or RoHS"]
+	assert describe_query_spec(df, spec) == ["certifications include CE or RoHS"]
 	assert len(apply_query_spec(df, spec)) == 2
 
 
@@ -103,3 +103,13 @@ def test_text_sort_never_says_highest():
 
 def test_a_boolean_limit_is_ignored():
 	assert describe_query_spec(DF, {"limit": True}) == [] and len(apply_query_spec(DF, {"limit": True})) == 2
+
+
+def test_certifications_read_as_a_list():
+	df = pd.DataFrame({"certifications": ["CE,FDA", "RoHS"]})
+	filters = [{"column": "certifications", "op": op, "value": v} for op, v in (("in", ["CE", "RoHS"]), ("!=", "FDA"))]
+	assert describe_query_spec(df, {"filters": filters}) == ["certifications include CE or RoHS", "certifications do not include FDA"]
+	both = [{"column": "certifications", "op": "==", "value": "CE,FDA"}]
+	assert describe_query_spec(df, {"filters": both}) == ["certifications include CE and FDA"]
+	for op, text in (("==", "no certifications"), ("!=", "at least one certification")):
+		assert describe_query_spec(df, {"filters": [{"column": "certifications", "op": op, "value": ""}]}) == [text]

@@ -354,3 +354,37 @@ class TestBuildQuerySpec:
 				assert False, "expected RuntimeError"
 			except RuntimeError:
 				pass
+
+
+class TestCertifications:
+	"""A product lists several certifications in one cell ("FDA,CE")."""
+
+	DF = pd.DataFrame({"certifications": ["CE", "FDA,CE", "RoHS", "ce, RoHS", "", None, "CEE"]})
+
+	def _rows(self, *filters: tuple) -> list[int]:
+		spec = {"filters": [{"column": "certifications", "op": op, "value": value} for op, value in filters]}
+		column = self.DF.assign(row=range(len(self.DF)))
+		return apply_query_spec(column, spec)["row"].tolist()
+
+	def test_equal_finds_it_among_others(self):
+		assert self._rows(("==", "CE")) == [0, 1, 3]
+
+	def test_in_means_any(self):
+		assert self._rows(("in", ["FDA", "RoHS"])) == [1, 2, 3]
+
+	def test_two_equal_filters_mean_both(self):
+		assert self._rows(("==", "CE"), ("==", "RoHS")) == [3]
+
+	def test_a_combined_value_means_all_of_it(self):
+		assert self._rows(("==", "RoHS,CE")) == [3]
+
+	def test_not_equal_excludes_it_wherever_it_is(self):
+		assert self._rows(("!=", "CE")) == [2, 4, 5, 6]
+
+	def test_hints_list_each_certification_once(self):
+		hint = build_value_hints(self.DF.iloc[:3])
+		assert "- certifications: 'CE', 'FDA', 'RoHS'" in hint and "FDA,CE" not in hint
+
+	def test_empty_value_means_no_certification(self):
+		assert self._rows(("==", "")) == [4, 5]
+		assert self._rows(("!=", "")) == [0, 1, 2, 3, 6]
