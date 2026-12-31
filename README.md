@@ -203,20 +203,22 @@ reachable from the top navigation.
 
 ### 🏠 Home
 
-- **The promise**: compare hundreds of suppliers in minutes (prices,
-  minimum orders, ratings, years of activity side by side), with two
-  buttons: **Start a search** and **See an example (free)**.
-- **How it works**, in three steps: your keywords and your free
-  ScrapingBee key, the collection of the offers, then the comparison.
-  The estimated time and cost per page come from real searches: about
-  40 s / page for 75 credits (about 60 products).
-- **What we collect**: price range, minimum order quantity, units sold,
-  review score and count, supplier country and years on the
-  marketplace, and the verified badge. Certifications and product /
-  shipping / supplier service ratings are only in the example dataset:
-  a live search can't read them.
-- **Charts you get**: thumbnails built from the example dataset; a click
-  opens the full example in Explore.
+- **The promise**: somewhere, someone sells it for less. One button opens
+  the example dataset, with no account.
+- **A demo you can play with**: eight offers of the example dataset and one
+  slider, *how many units do you need?* Moving it shows which offers accept
+  the order, the cheapest, the best rated, the best buy, and how much that
+  best buy saves against the middle price. Each square is one offer: a
+  white cross on red is the best buy. The page is complete without
+  JavaScript, and nothing moves until you move the slider.
+- **Search live**: what a search of three result pages looks like, with its
+  cost, number of offers and duration taken from the scraper's own settings
+  (75 credits, about 60 offers and 40 s per page).
+- **Ask in plain English**: a question, the filters the site understood, and
+  the resulting table.
+- **Know what's missing**: the fields every live search fills, the ones that
+  can be empty (reviews, minimum order, units sold), and the ones only the example dataset has
+  (certifications, product / shipping / supplier service ratings).
 
 ### 🔍 Explore
 

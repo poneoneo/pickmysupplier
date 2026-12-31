@@ -20,22 +20,6 @@ def test_chart_context_shape():
 	assert ctx["option"]["color"] == LIGHT_SERIES_COLORS
 
 
-def test_compact_chart_context_strips_chrome_without_mutating():
-	opt = {
-		"title": {"text": "t", "subtext": "s"},
-		"toolbox": {"feature": {}},
-		"dataZoom": [{"type": "inside"}],
-		"grid": {"containLabel": True},
-		"series": [],
-	}
-	ctx = chart_context(opt, compact=True)
-	for key in ("title", "toolbox", "dataZoom"):
-		assert key not in ctx["option"]
-		assert key in opt
-	assert opt["grid"] == {"containLabel": True}
-	assert "title" in chart_context(opt)["option"]
-
-
 def test_light_option_uses_the_site_font():
 	assert light_option({})["textStyle"]["fontFamily"].startswith("Inter")
 

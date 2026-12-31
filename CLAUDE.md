@@ -50,7 +50,9 @@ petite jauge ambre dès 80 %, rouge dès 95 % ; estimation avant lancement
 avec « N / max used after this search » ; durée par page mesurée :
 ~40 s en mode Results page, voir `SCRAPE_MODES`), **Help** (guide d'onboarding : où trouver une clé ScrapingBee
 gratuite, comment les données sont organisées, mode d'emploi). Thème clair
-(Inter, Archivo pour les grands titres, accent bleu nuit `#15296b`).
+« Signal rouge » : bleu nuit `#15296b`, rouge `#d1125a` (le meilleur achat),
+jaune `#ffd60a` (l'économie) ; Archivo pour le nom et les grands titres, Inter
+pour le reste ; un carré = une offre (`_marks.html`).
 
 ## Stack technique
 
@@ -117,13 +119,14 @@ sourcing_intel_cli_project/
 ├── requirements.txt
 ├── web/                            # Site FastAPI + Jinja2 + HTMX (jamais d'import streamlit)
 │   ├── main.py                     #   create_app() : middleware de session, routes, /health ;
-│   │                                 lifespan (préchauffe des graphiques Home + purge horaire des sessions)
+│   │                                 lifespan (préchauffe de la démo Home + purge horaire des sessions)
 │   ├── rendering.py                #   moteur Jinja2, BASE_DIR, rendu partagé des templates
 │   ├── sessions.py                 #   session anonyme (cookie signé) + jeton CSRF
 │   ├── keys.py                     #   clé ScrapingBee du visiteur : mémoire serveur uniquement
 │   ├── jobs.py                     #   JobManager : relevés en arrière-plan, page par page
 │   ├── rate_limit.py               #   limiteur à fenêtre glissante, en mémoire
 │   ├── charts.py                   #   light_option() / chart_context() : options ECharts thème clair
+│   ├── home_demo.py                #   démo de l'accueil : 8 offres + un état par seuil de quantité (best_picks)
 │   ├── datasets_web.py             #   jeux de données ouvrables par un visiteur (exemple + les siens)
 │   ├── admin_password.py           #   `python -m web.admin_password` : produit ADMIN_PASSWORD_HASH (propriétaire seulement)
 │   ├── analytics/                  #   mesure d'audience anonyme (SQLite `analytics/analytics.sqlite`)
@@ -140,8 +143,8 @@ sourcing_intel_cli_project/
 │   │   └── routes.py               #     vues Overview, Visits, Features (entonnoirs), Incidents & log
 │   ├── routes/                     #   pages.py (Home, Help, world.json), explore.py, nl.py (questions),
 │   │                                 search.py (relevés en direct), credits.py (pastille + formulaire de clé)
-│   ├── templates/                  #   base.html, home/help/explore/search.html + fragments HTMX (_*.html)
-│   └── static/                     #   css/site.css, js/charts.js + explore.js, vendor/ (echarts, htmx)
+│   ├── templates/                  #   base.html, home/help/explore/search.html + fragments HTMX (_*.html), _marks.html (carrés, logo)
+│   └── static/                     #   css/site.css + home.css, js/charts.js + explore.js + home.js, vendor/ (echarts, htmx)
 └── sourcing_intel_cli/
     ├── __init__.py                  # Charge .env (ou st.secrets en repli, utile pour app.py sur Streamlit Cloud) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
     ├── nl_search.py                    # build_query_spec() (Groq, JSON mode) + apply_query_spec()
@@ -597,6 +600,24 @@ le numéro, relancer `python -m pytest`, puis commit.
   garde les offres déjà payées et renvoie vers l'exemple. Les règles de
   lecture des offres (avis manquants, prix hors USD rejetés…) restent testées
   directement sur des offres (`tests/fixtures/offer_dicts_sample.json`).
+
+- **Identité « Signal rouge » et accueil jouable le 2026-12-31** (PR #54, #55
+  puis l'accueil) — l'ancien accueil expliquait le site avec des listes ;
+  l'utilisateur veut « montrer plutôt qu'expliquer ». Spec et maquette (qui
+  fait foi pour l'apparence) : `docs/design/specs/2026-12-30-home-live-demo-*`.
+  À ne pas défaire : **aucune animation automatique** (refusées par
+  l'utilisateur ; les lignes ne glissent qu'après un geste) ; **20 px minimum**
+  sur l'accueil (18 px à 960 px et moins) ; rouge = meilleur achat et jaune =
+  économie, rien d'autre dans la démo ; rien n'a l'air cliquable sans l'être.
+  **Une seule source pour les règles** : `web/home_demo.py` calcule avec
+  `best_picks.py` un état par seuil de quantité (1, 10, 20, 50, 100), et
+  `home.js` ne fait que lire l'état en vigueur. Le serveur rend la page
+  complète à 20 unités (sans JavaScript, le curseur est masqué). Un test
+  vérifie que le script redessine exactement ce que le serveur a dessiné :
+  changer un texte de la démo demande donc de le changer dans `home.html` et
+  dans `home.js`. `tests/web/test_home_browser.py` utilise un vrai Chromium et
+  est **ignoré en CI** (navigateur non installé) : le lancer en local. ECharts
+  n'est plus chargé sur l'accueil.
 
 ## Prochaines étapes possibles (non commencées)
 

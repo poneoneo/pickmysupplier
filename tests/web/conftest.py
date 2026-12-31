@@ -67,15 +67,15 @@ def _isolated_analytics(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _offline_demo(monkeypatch):
-	"""Never call Groq while building the example dataset; reset the Home chart cache."""
+	"""Never call Groq while building the example dataset; reset the Home demo cache."""
 	from web.routes import pages
 
 	monkeypatch.setattr(
 		"sourcing_intel_cli.ingest.summarize_product_names", lambda names: {n: n for n in names}
 	)
-	pages.demo_charts.cache_clear()
+	pages.home_demo.cache_clear()
 	yield
-	pages.demo_charts.cache_clear()
+	pages.home_demo.cache_clear()
 
 
 @pytest.fixture
@@ -91,5 +91,5 @@ def client_with_evil_demo(app, monkeypatch):
 		return df
 
 	monkeypatch.setattr(pages, "_load_demo_df", evil)
-	pages.demo_charts.cache_clear()
+	pages.home_demo.cache_clear()
 	return _make_client(app)

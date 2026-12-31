@@ -31,9 +31,7 @@ def light_option(option: dict) -> dict:
 	return out
 
 
-def chart_context(
-	option: dict, *, height: int = 420, map_name: str | None = None, compact: bool = False
-) -> dict:
+def chart_context(option: dict, *, height: int = 420, map_name: str | None = None) -> dict:
 	"""Build the context of ``_chart.html``.
 
 	:param option: option built by ``chart_builder``
@@ -42,14 +40,7 @@ def chart_context(
 	:type height: int
 	:param map_name: registered map name when the chart is a map
 	:type map_name: str | None
-	:param compact: drop the title, toolbox and zoom controls (for thumbnails)
-	:type compact: bool
 	:return: template context
 	:rtype: dict
 	"""
-	light = light_option(option)
-	if compact:
-		for key in ("title", "toolbox", "dataZoom"):
-			light.pop(key, None)
-		light["grid"] = {"containLabel": True, "top": 12, "right": 12, "bottom": 8, "left": 8}
-	return {"option": light, "height": height, "map_name": map_name}
+	return {"option": light_option(option), "height": height, "map_name": map_name}

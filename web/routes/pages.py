@@ -6,18 +6,13 @@ import pandas as pd
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from sourcing_intel_cli.chart_builder import (
-	build_histogram_option,
-	build_map_option,
-	build_scatter_option,
-)
 from sourcing_intel_cli.data_coverage import mark_missing_values
 from sourcing_intel_cli.explore_data import load_products_with_suppliers, load_world_geojson
 from sourcing_intel_cli.ingest import ensure_demo_db
-from sourcing_intel_cli.proxies_providers import SCRAPE_MODES
+from sourcing_intel_cli.proxies_providers import DEFAULT_SCRAPE_MODE, SCRAPE_MODES
 from loguru import logger
 
-from web.charts import chart_context
+from web.home_demo import DEMO_MAX, DEMO_MIN, DEMO_START, DEMO_TICKS, build_home_demo, demo_view
 from web.rendering import render
 
 router = APIRouter()
@@ -40,7 +35,7 @@ def format_duration(seconds: int) -> str:
 
 
 def mode_summaries() -> list[dict]:
-	"""Describe each scrape mode for the "How it works" step.
+	"""Describe each scrape mode for the Help page.
 
 	:return: one dict per mode (label, duration, credits, products)
 	:rtype: list[dict]
@@ -65,49 +60,62 @@ def _load_demo_df() -> pd.DataFrame:
 	return mark_missing_values(load_products_with_suppliers(ensure_demo_db()))
 
 
-@lru_cache(maxsize=1)
-def demo_charts() -> list[dict]:
-	"""Build the three Home miniatures once per process.
+def search_example(pages: int = 3) -> dict:
+	"""Cost, offers and time of a live search, from the current scrape mode.
 
-	:return: chart contexts for ``_chart.html``, each with a ``caption``
-	:rtype: list[dict]
+	:param pages: number of result pages read
+	:type pages: int
+	:return: figures of the Home example, per page and in total
+	:rtype: dict
 	"""
-	df = _load_demo_df()
-	suppliers = df.drop_duplicates("supplier_name")
-	charts = [
-		("Price spread", chart_context(build_histogram_option(df, "min_price", "Minimum price (USD)"), height=260, compact=True)),
-		(
-			"Suppliers by country",
-			chart_context(build_map_option(suppliers, "country_name", "Suppliers by country"), height=260, map_name="world", compact=True),
-		),
-		(
-			"Rating vs. reviews",
-			chart_context(
-				build_scatter_option(df, "review_count", "review_score", "Review score vs. number of reviews"),
-				height=260,
-				compact=True,
-			),
-		),
-	]
-	return [{**ctx, "caption": caption} for caption, ctx in charts]
+	mode = SCRAPE_MODES[DEFAULT_SCRAPE_MODE]
+	seconds = mode.seconds_per_page * pages
+	return {
+		"pages": pages,
+		"credits": mode.credits_per_page * pages,
+		"credits_per_page": mode.credits_per_page,
+		"offers": mode.products_per_page * pages,
+		"offers_per_page": mode.products_per_page,
+		"seconds_per_page": mode.seconds_per_page,
+		"duration": f"{seconds} s" if seconds < 60 else f"{round(seconds / 60)} min",
+	}
 
 
-def warm_demo_charts() -> list[dict]:
-	"""Build the Home charts, or return an empty list if the example cannot be built.
+@lru_cache(maxsize=1)
+def home_demo() -> dict:
+	"""Build the Home demo once per process.
 
-	:return: chart contexts, empty on failure (the failure is logged)
-	:rtype: list[dict]
+	:return: offers and states, see ``build_home_demo``
+	:rtype: dict
+	"""
+	return build_home_demo(_load_demo_df())
+
+
+def warm_home_demo() -> dict | None:
+	"""Build the Home demo, or return ``None`` if the example cannot be built.
+
+	:return: demo data, ``None`` on failure (the failure is logged)
+	:rtype: dict | None
 	"""
 	try:
-		return demo_charts()
+		return home_demo()
 	except Exception:  # noqa: BLE001
-		logger.exception("Could not build the Home example charts")
-		return []
+		logger.exception("Could not build the Home demo")
+		return None
 
 
 @router.get("/", response_class=HTMLResponse)
 def home(request: Request) -> HTMLResponse:
-	return render(request, "home.html", nav_active="home", modes=mode_summaries(), charts=warm_demo_charts())
+	demo = warm_home_demo()
+	return render(
+		request,
+		"home.html",
+		nav_active="home",
+		demo=demo,
+		view=demo and demo_view(demo, DEMO_START),
+		slider={"min": DEMO_MIN, "max": DEMO_MAX, "ticks": DEMO_TICKS},
+		search=search_example(),
+	)
 
 
 @router.get("/help", response_class=HTMLResponse)
