@@ -215,7 +215,7 @@ Tout ce que produit un scrape en direct est namespacé sous
 `web/sessions.py::session_id`) — l'hébergement public reçoit plusieurs
 visiteurs en même temps, donc sans cet espacement un visiteur pouvait voir
 les données scrapées par un autre ; voir
-`docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`
+`docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md`
 pour le détail.
 
 1. `proxies_providers.py` scrape les pages une par une, dans un thread du
@@ -546,7 +546,7 @@ le numéro, relancer `python -m pytest`, puis commit.
   savoir si le site est visité et ce qui casse, sans traqueur tiers.
   Mesure **maison et anonyme** (`web/analytics/`, SQLite
   `analytics/analytics.sqlite`, volume Docker `analytics`) ; spec :
-  `docs/superpowers/specs/2026-12-30-admin-analytics-design.md`.
+  `docs/design/specs/2026-12-30-admin-analytics-design.md`.
   **Jamais stockés** : adresse IP, texte saisi (mots-clés, questions, clé
   ScrapingBee), référent complet (domaine seulement), identifiant de session
   (`pms_session`) ; la clé de client reste en mémoire. Do Not Track / Global

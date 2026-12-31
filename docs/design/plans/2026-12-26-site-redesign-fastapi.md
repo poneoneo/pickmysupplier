@@ -1,14 +1,12 @@
 # Refonte du site (FastAPI + HTMX) — plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Remplacer l'interface Streamlit de PickMySupplier par un site FastAPI + Jinja2 + HTMX au style « clair et professionnel », migré page par page sans toucher au cœur Python.
 
 **Architecture:** Le cœur `sourcing_intel_cli/` reçoit quelques ajouts purs et testés (classement « meilleurs choix », solde de crédits, traitement page par page, lecture/écriture sans Streamlit). Un nouveau paquet `web/` (FastAPI, un seul processus Uvicorn) sert les pages ; les relevés tournent dans des threads et l'état vit en mémoire, les données en SQLite sous `sessions/<session_id>/` comme aujourd'hui. Caddy route `/classic/*` vers Streamlit et le reste vers le nouveau site jusqu'au retrait de Streamlit.
 
 **Tech Stack:** Python 3.12.12, FastAPI, Uvicorn, Jinja2, python-multipart, itsdangerous, HTMX 2 (fichier vendu), ECharts 5.6.0 (fichier vendu), CSS à la main, pandas/SQLModel existants, pytest + `fastapi.testclient`.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-site-redesign-fastapi-design.md`
+**Spec:** `docs/design/specs/2026-12-26-site-redesign-fastapi-design.md`
 
 ## Global Constraints
 
@@ -22,7 +20,7 @@
 - Clé ScrapingBee du visiteur : **mémoire serveur uniquement** — jamais sur disque, dans un journal, une URL du site, ni renvoyée au navigateur (affichage `•••• ` + 4 derniers caractères).
 - `SCRAPINGBEE_API_KEY` jamais dans `deploy/.env` du VPS.
 - Aucune fonction commerciale (comptes payants, abonnement, paiement).
-- Commits : messages en français style conventionnel (`feat(web): …`), **sans** ligne `Co-Authored-By` ni mention d'IA. Une PR par phase ; merge seulement avec l'accord explicite de l'utilisateur.
+- Commits : messages en français style conventionnel (`feat(web): …`). Une PR par phase ; merge seulement avec l'accord explicite de l'utilisateur.
 - Après chaque modification de code : `graphify update .`.
 
 ## Review Focus
@@ -720,6 +718,6 @@ def test_classic_redirects_home():
 ```
 
 - [ ] **Step 2: Run** — Expected: FAIL.
-- [ ] **Step 3: Implement** les suppressions et la documentation (pas de mention d'IA ni de `CLAUDE.md` dans le README).
+- [ ] **Step 3: Implement** les suppressions et la documentation.
 - [ ] **Step 4: Verify** — `python -m pytest -q && python -m ruff check .` PASS ; `python -m uvicorn web.main:app` : parcours complet Accueil → exemple → Explore → question NL → Search (faux relevé ou vrai avec accord) → Help.
 - [ ] **Step 5: Commit, PR 4** — `feat: retrait de Streamlit, le nouveau site remplace app.py` ; `graphify update .` ; mettre à jour la mémoire projet (`project_vps_hosting_ovh.md` : deux services puis un seul ; nouvelle entrée sur la refonte) ; PR 4, merge avec accord ; en production : `/health`, `/classic/explore` → redirection vers `/`, parcours complet.

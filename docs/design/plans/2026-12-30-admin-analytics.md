@@ -1,14 +1,12 @@
 # Page admin (journal, alertes, mesure d'audience) — plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Ajouter au site une mesure d'audience anonyme, l'enregistrement des incidents, des notifications ntfy et une page `/admin` protégée (vues Vue d'ensemble · Visites · Fonctionnalités · Incidents et journal).
 
 **Architecture:** Un paquet `web/analytics/` (stockage SQLite, validation des événements, notifications ntfy, requêtes du tableau de bord, point d'entrée `POST /t`) et un paquet `web/admin/` (mot de passe haché, connexion, pages). Un script `web/static/js/track.js` envoie les événements du navigateur ; le serveur enregistre lui-même les étapes et incidents qu'il voit. Tout tourne dans le processus Uvicorn existant.
 
 **Tech Stack:** FastAPI, Jinja2, HTMX 2.0.4, ECharts 5.6.0 (vendus), SQLite (`sqlite3` stdlib, mode WAL), `hashlib.scrypt`, `urllib` pour ntfy — **aucune nouvelle dépendance**.
 
-**Spec:** `docs/superpowers/specs/2026-12-30-admin-analytics-design.md`
+**Spec:** `docs/design/specs/2026-12-30-admin-analytics-design.md`
 
 ## Global Constraints
 
@@ -253,7 +251,7 @@ def test_concurrent_writes(tmp_path): ...  # 8 threads × 50 feature_step → 40
 - [ ] **Step 1: Write the failing tests** : sans connexion → 303 ; connecté, base vide → 200 avec les états vides et sans « 0 % » trompeur (Review Focus) ; base remplie → les chiffres de la fixture Task 8 apparaissent ; `period=abc` → page 7 j ; aucune page admin n'inclut `track.js` ; les graphiques passent par `chart_context` (`class="chart-data"`).
 - [ ] **Step 2: Run** `python -m pytest tests/web/test_admin_pages.py -v` — Expected: FAIL.
 - [ ] **Step 3: Implement**.
-- [ ] **Step 4: Run** — Expected: PASS ; puis vérification visuelle avec le skill de design : `node "$HOME/.claude/skills/design-taste-frontend/scripts/look.mjs" <page rendue en HTML statique> --kind dashboard` et correction de ses remarques.
+- [ ] **Step 4: Run** — Expected: PASS ; puis vérification visuelle de la page rendue sur plusieurs largeurs et correction des défauts trouvés.
 - [ ] **Step 5: Commit** — `feat(admin): vue d'ensemble et vue Visites`
 
 ### Task 10: Page admin — Fonctionnalités, Incidents et journal, « ne pas compter ce navigateur »
@@ -276,7 +274,7 @@ def test_concurrent_writes(tmp_path): ...  # 8 threads × 50 feature_step → 40
 ### Task 11: Déploiement et documentation
 
 **Files:**
-- Modify: `deploy/docker-compose.yml` (volume `analytics:/app/analytics` pour `web`, déclaré en bas), `Dockerfile` (`mkdir -p analytics` + propriétaire `app`, comme `sessions` et `logs`), `deploy/.env.example` (`NTFY_URL`, `NTFY_TOPIC`, `ADMIN_PASSWORD_HASH`, `ADMIN_TIMEZONE`, avec commentaires), `deploy/README.md`, `CLAUDE.md` (structure `web/analytics/`, `web/admin/`, variables, Historique 2026-12-30 « Page admin et mesure d'audience »), `README.md` (fonctionnalité admin en une phrase, sans mention d'IA)
+- Modify: `deploy/docker-compose.yml` (volume `analytics:/app/analytics` pour `web`, déclaré en bas), `Dockerfile` (`mkdir -p analytics` + propriétaire `app`, comme `sessions` et `logs`), `deploy/.env.example` (`NTFY_URL`, `NTFY_TOPIC`, `ADMIN_PASSWORD_HASH`, `ADMIN_TIMEZONE`, avec commentaires), `deploy/README.md`, `CLAUDE.md` (structure `web/analytics/`, `web/admin/`, variables, Historique 2026-12-30 « Page admin et mesure d'audience »), `README.md` (fonctionnalité admin en une phrase)
 - Test: `tests/web/test_deploy_config.py`
 
 - [ ] **Step 1: Write the failing tests** : le volume `analytics` est monté sur `/app/analytics` pour `web` et déclaré ; le `Dockerfile` crée `analytics` avec le bon propriétaire ; `.env.example` liste les 4 variables et toujours pas `SCRAPINGBEE_API_KEY=` ; aucune ligne de `Dockerfile`/compose ne contient de `\n` littéral.

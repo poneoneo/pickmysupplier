@@ -4,8 +4,7 @@ Status: brouillon — décisions prises en chat le 2026-12-30, en attente de
 validation de la version écrite.
 
 Légende : **[décidé]** = choisi par l'utilisateur ; **[proposé]** = proposé
-par l'assistant en chat et accepté (« ok ça me va ») ; **[choix de
-l'assistant]** = tranché en rédigeant, à vérifier à la relecture ;
+pendant la conception et accepté (« ok ça me va ») ; **[choix de conception]** = tranché en rédigeant, à vérifier à la relecture ;
 **[constructeur]** = laissé à qui construit, sans effet visible.
 
 ## 1. Pourquoi
@@ -75,9 +74,8 @@ une page. Rien ne mesure l'usage.
 | C | Service en ligne (Google Analytics, Plausible hébergé) | Écartée : bandeau de cookies et données chez Google, ou ~9 $ US/mois ; pas d'alertes d'erreur. |
 
 Organisation de la page : trois maquettes comparées (une page / vues /
-incidents d'abord), refaites avec le skill de design `design-taste-frontend`
-et vérifiées sur 5 largeurs ; **B retenue [décidé]** (maquette locale non
-committée : `.superpowers/brainstorm/1698-1798663592/content/admin-layouts-v2.html`).
+incidents d'abord), refaites puis
+vérifiées sur 5 largeurs ; **B retenue [décidé]** (maquette locale, non committée).
 
 ## 5. Ce que le site enregistre
 
@@ -89,9 +87,9 @@ committée : `.superpowers/brainstorm/1698-1798663592/content/admin-layouts-v2.h
   nouveau cookie.
 - **Une visite n'est comptée que si le navigateur exécute le script de
   mesure** (écarte presque tous les robots) ; en plus, le serveur rejette
-  les agents utilisateurs de robots connus **[choix de l'assistant]**.
+  les agents utilisateurs de robots connus **[choix de conception]**.
 - **Ne pas mesurer** si le navigateur envoie *Do Not Track* ou *Global
-  Privacy Control* **[choix de l'assistant]**.
+  Privacy Control* **[choix de conception]**.
 - Données d'une visite : page d'arrivée, **provenance en catégorie**
   (`google`, `linkedin`, `github`, `direct`, `other` — jamais l'URL
   complète du référent), type d'appareil (`desktop` / `mobile` / `tablet`,
@@ -112,7 +110,7 @@ committée : `.superpowers/brainstorm/1698-1798663592/content/admin-layouts-v2.h
 | `key` | formulaire ouvert → clé ajoutée → clé refusée |
 | `help` | page ouverte |
 
-  **Définitions** **[choix de l'assistant]** :
+  **Définitions** **[choix de conception]** :
   - *Temps passé sur une fonctionnalité* : pour une fonctionnalité qui est
     une page (`search`, `help`), le temps visible passé sur cette page ;
     pour une fonctionnalité dans une page (`explore_filters`, `best_picks`,
@@ -125,7 +123,7 @@ committée : `.superpowers/brainstorm/1698-1798663592/content/admin-layouts-v2.h
   Seul le **nom** de l'étape est enregistré, jamais le contenu (pas les
   mots-clés, pas la question, pas la clé). Les étapes « côté serveur »
   (réponse obtenue, recherche terminée…) sont enregistrées par le serveur
-  lui-même, pas par le navigateur **[choix de l'assistant]** (plus fiable,
+  lui-même, pas par le navigateur **[choix de conception]** (plus fiable,
   rien à falsifier).
 - Le script de mesure est chargé en `defer`, versionné par `static_url`,
   n'attend jamais de réponse, et une erreur de mesure n'affecte jamais la
@@ -138,16 +136,15 @@ committée : `.superpowers/brainstorm/1698-1798663592/content/admin-layouts-v2.h
   domaine du site, **soit** `Sec-Fetch-Site: same-origin` ; une requête
   sans aucun des deux est rejetée (mieux vaut perdre une rare visite dont
   l'extension retire ces en-têtes que laisser n'importe qui fabriquer des
-  visites et des notifications) **[choix de l'assistant]**. Le serveur
+  visites et des notifications) **[choix de conception]**. Le serveur
   valide le schéma (types d'événements, noms de pages et de
   fonctionnalités dans des listes fermées, valeurs bornées) et limite à
   120 événements par minute **par visite** et 600 par minute par client.
   La clé « client » (`client_key`, dérivée de l'IP comme dans
   `web/rate_limit.py`) reste **uniquement en mémoire**, n'est jamais écrite
-  en base ni dans un journal **[choix de l'assistant]**. Réponse `204`
+  en base ni dans un journal **[choix de conception]**. Réponse `204`
   toujours (aucune information renvoyée).
-- **Rattacher les étapes côté serveur à la visite** **[choix de
-  l'assistant]** : le script de mesure ajoute l'identifiant de visite dans
+- **Rattacher les étapes côté serveur à la visite** **[choix de conception]** : le script de mesure ajoute l'identifiant de visite dans
   un en-tête `X-Visit-Id` à chaque requête HTMX (`htmx:configRequest`).
   Le serveur l'utilise pour enregistrer ses propres étapes (« réponse
   obtenue », « recherche terminée » — l'identifiant est mémorisé dans le
@@ -158,8 +155,7 @@ committée : `.superpowers/brainstorm/1698-1798663592/content/admin-layouts-v2.h
   n'envoie pas d'identifiant, et la page Help promet que rien n'est mesuré
   pour lui) ; les incidents, sans donnée visiteur, restent enregistrés.
 - **Provenance** calculée **dans le navigateur** à partir de
-  `document.referrer` ; seule la catégorie est envoyée **[choix de
-  l'assistant]**.
+  `document.referrer` ; seule la catégorie est envoyée **[choix de conception]**.
 
 ### 5.3 Incidents (côté serveur) [proposé]
 
@@ -173,9 +169,9 @@ message court sans donnée personnelle :
 - démarrage de l'application (sert de marqueur de « déploiement ») ;
 - dépassement d'une limite de requêtes (gravité `info`, non notifié ;
   **au plus une ligne par empreinte et par minute**, pour qu'un attaquant
-  ne puisse pas remplir la base) **[choix de l'assistant]**.
+  ne puisse pas remplir la base) **[choix de conception]**.
 - Le marqueur de démarrage (« déploiement ») est de gravité `info` : visible
-  sur la ligne du temps, **non notifié** **[choix de l'assistant]**.
+  sur la ligne du temps, **non notifié** **[choix de conception]**.
 
 Les messages d'erreur ne doivent jamais contenir la clé ScrapingBee ni une
 URL qui la porte (réutiliser l'assainissement existant).
@@ -184,7 +180,7 @@ URL qui la porte (réutiliser l'assainissement existant).
 
 - Base SQLite dédiée `analytics/analytics.sqlite` sur un **nouveau volume
   Docker** `analytics` (persiste entre les déploiements, séparé de
-  `sessions/` qui est purgé à 48 h) **[choix de l'assistant]**. Mode WAL.
+  `sessions/` qui est purgé à 48 h) **[choix de conception]**. Mode WAL.
   Font partie du projet : l'ajout du volume dans
   `deploy/docker-compose.yml`, la création du dossier avec le bon
   propriétaire dans le `Dockerfile` (comme `sessions/` et `logs/`), et la
@@ -225,13 +221,13 @@ URL qui la porte (réutiliser l'assainissement existant).
   dans `deploy/.env` (`ADMIN_PASSWORD_HASH`, scrypt via `hashlib`, sel
   aléatoire). Une commande `python -m web.admin_password` demande le mot de
   passe (`getpass`, sans écho) et affiche la ligne à copier dans `.env` ;
-  c'est **le propriétaire qui la lance** — l'assistant ne saisit jamais le
-  mot de passe. Sans `ADMIN_PASSWORD_HASH`, `/admin` répond 404.
+  c'est **le propriétaire qui la lance** — le mot de passe n'est jamais saisi
+  par quelqu'un d'autre. Sans `ADMIN_PASSWORD_HASH`, `/admin` répond 404.
 - Formulaire POST avec jeton CSRF ; comparaison en temps constant ;
   **5 tentatives par 15 minutes** par client ; message d'échec générique.
 - Connexion valable 12 h (drapeau `admin` + horodatage dans la session
   signée), bouton de déconnexion.
-- **Ne pas compter le propriétaire** **[choix de l'assistant]** : les
+- **Ne pas compter le propriétaire** **[choix de conception]** : les
   événements reçus d'un navigateur connecté en admin sont ignorés ; et la
   page admin propose un interrupteur « Ne pas compter ce navigateur » qui
   pose un drapeau local (`localStorage`) lu par le script de mesure — utile
@@ -245,7 +241,7 @@ URL qui la porte (réutiliser l'assainissement existant).
 Barre du haut : nom + « Admin », les quatre vues, à droite le sélecteur de
 période (24 h / 7 j / 30 j / 90 j, conservé dans l'URL) et « mis à jour il y
 a … ». Style du site (clair, Inter, chiffres en IBM Plex Mono, accent
-`#0f766e`), principes du skill de design : période toujours visible, chaque
+`#0f766e`), principes de design : période toujours visible, chaque
 chiffre accompagné de sa preuve, une phrase sous chaque bloc, pas de rangée
 de cartes décoratives, pas de pastilles.
 
@@ -292,6 +288,6 @@ agents de robots ; détails visuels non couverts par la maquette ; tests.
   faux / juste, limite de tentatives, CSRF, expiration à 12 h, `no-store`.
 - Calculs : relevés, évolution vs période précédente, entonnoirs, médiane,
   états vides, purge à 90 jours.
-- Vérification visuelle avec le skill de design (`look.mjs`) et dans un vrai
+- Vérification visuelle avec un outil de capture sur plusieurs largeurs et dans un vrai
   navigateur avant mise en ligne ; `Caddyfile` inchangé (sinon le valider
   avec le vrai Caddy).

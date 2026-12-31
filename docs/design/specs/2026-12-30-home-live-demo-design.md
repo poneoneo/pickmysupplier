@@ -3,7 +3,7 @@
 Status: approuvé le 2026-12-30.
 
 Légende : **[décidé]** = choisi par l'utilisateur ; **[proposé]** = proposé
-en chat et accepté ; **[choix de l'assistant]** = tranché en rédigeant.
+en chat et accepté ; **[choix de conception]** = tranché en rédigeant.
 
 ## Pourquoi
 
@@ -15,7 +15,7 @@ On commence par l'accueil **[décidé]** : le visiteur doit voir le site
 
 Référence : direction **B · bold** du canevas 21st « PickMySupplier · Home
 with a live demo » **[décidé]** (maquette jouable dans le dépôt :
-`docs/superpowers/specs/2026-12-30-home-live-demo-mockup.html`).
+`docs/design/specs/2026-12-30-home-live-demo-mockup.html`).
 
 1. **Haut de page sombre** (vert nuit, dégradé radial), titre « Find the
    supplier that fits *your quantity* » (le mot clé en menthe), sous-titre,
@@ -35,7 +35,7 @@ with a live demo » **[décidé]** (maquette jouable dans le dépôt :
    - mêmes règles de classement qu'Explore (`best_picks` :
      moins cher, mieux noté, « Best balance » = le moins cher parmi la
      meilleure moitié notée) — calcul dans le navigateur à partir des données
-     fournies par le serveur **[choix de l'assistant]** ;
+     fournies par le serveur **[choix de conception]** ;
    - « réduire les animations » → état final directement **[proposé]**.
 3. **« How it works » en frise animée** (3 étapes reliées, progression qui
    se remplit, vraies durées : ≈ 40 s / page et crédits par mode depuis
@@ -46,7 +46,7 @@ with a live demo » **[décidé]** (maquette jouable dans le dépôt :
    vers Explore **[proposé]** ; appel à l'action final ; pied de page
    portfolio.
 
-## Choix de l'assistant à valider
+## Choix de conception à valider
 
 - **Typographie du site entier** : la direction B utilise Space Grotesk pour
   les titres et Manrope pour le texte ; pour que l'accueil ne jure pas avec
@@ -74,7 +74,7 @@ gabarits de base et l'accueil.
 
 ## Vérifications
 
-Skill de design (`look.mjs`) sur 5 largeurs et `web-design-guidelines`,
+Contrôle visuel sur 5 largeurs et relecture d'accessibilité,
 vérification dans un vrai navigateur (démo, curseur, clavier, « réduire les
 animations »), tests de rendu (données de la démo présentes, liens, pas de
 fichier statique non versionné).

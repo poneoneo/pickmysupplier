@@ -144,7 +144,7 @@ Everything a live scrape produces is namespaced under
 `sessions/<session_id>/` (one id per browser session) — the app is
 publicly hosted with several visitors at once, so without this isolation
 one visitor could see another's scraped data. See the design doc at
-[`docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`](docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md)
+[`docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md`](docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md)
 for the full rationale.
 
 ```

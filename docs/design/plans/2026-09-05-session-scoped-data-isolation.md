@@ -1,14 +1,12 @@
 # Session-Scoped Data Isolation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Stop one public visitor's scraped data, downloadable results, and ScrapingBee-key usage from being visible to or shared with any other visitor, and fix a module-global race condition in the scraper's HTML-collection loop.
 
 **Architecture:** Namespace every artifact a live scrape produces (raw HTML, SQLite DB) under `sessions/<session_id>/`, where `session_id` is generated once per Streamlit session and stored in `st.session_state`. The Explorer page's dataset picker only ever looks inside the current session's own directory (plus the shared, synthetic demo dataset). A process-wide, TTL-cached cleanup call deletes session directories older than 48h so the shared disk doesn't grow forever. Separately, replace the module-global `HTML_PAGE_RESULT` list in the scraper's page-collection loop with a value returned from the function call, removing a real cross-visitor race condition.
 
 **Tech Stack:** Python, Streamlit (`st.session_state`, `st.cache_resource`), SQLModel/SQLAlchemy (SQLite), pytest, `pathlib`.
 
-**Spec:** `docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md`
+**Spec:** `docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md`
 
 ## Global Constraints
 
@@ -499,7 +497,7 @@ def _get_session_id() -> str:
 	Generated once per Streamlit session and cached in `st.session_state` —
 	scraped HTML and per-search databases are stored under
 	`sessions/<session_id>/` so one visitor never sees another's data (see
-	docs/superpowers/specs/2026-09-05-session-scoped-data-isolation-design.md).
+	docs/design/specs/2026-09-05-session-scoped-data-isolation-design.md).
 
 	:return: A short hex id, stable for the lifetime of this browser session.
 	:rtype: str
