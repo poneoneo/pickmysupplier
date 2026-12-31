@@ -50,7 +50,7 @@ petite jauge ambre dès 80 %, rouge dès 95 % ; estimation avant lancement
 avec « N / max used after this search » ; durée par page mesurée :
 ~40 s en mode Results page, voir `SCRAPE_MODES`), **Help** (guide d'onboarding : où trouver une clé ScrapingBee
 gratuite, comment les données sont organisées, mode d'emploi). Thème clair
-(Inter, accent `#0f766e`).
+(Inter, Archivo pour les grands titres, accent bleu nuit `#15296b`).
 
 ## Stack technique
 
