@@ -52,7 +52,6 @@ STEP_LABELS = {
 	("search", "first_page"): "Got the first page",
 	("search", "done"): "Search finished",
 	("search", "blocked"): "Blocked by the marketplace",
-	("search", "retried"): "Retried in the other mode",
 	("key", "form_opened"): "Opened the key form",
 	("key", "added"): "Added a key",
 	("key", "refused"): "Key refused",

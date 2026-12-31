@@ -29,7 +29,7 @@ OPEN_WINDOW_S = 24 * 3600
 
 # Étapes latérales : hors de l'entonnoir ordonné, exposées par ``funnel_failures``.
 FAILURE_STEPS: dict[str, tuple[str, ...]] = {
-	"search": ("blocked", "retried"),
+	"search": ("blocked",),
 	"key": ("refused",),
 }
 # Échecs terminaux : une visite qui les atteint sans succès n'est pas un abandon (spec §5.1).
@@ -205,7 +205,7 @@ def _overview_block(
 	return {
 		"visits": len(durations),
 		"median_visit_ms": statistics.median(durations) if durations else None,
-		"searches_started": count("search", "started") + count("search", "retried"),
+		"searches_started": count("search", "started"),
 		"searches_blocked": count("search", "blocked"),
 		"questions_asked": asked,
 		"questions_unanswered": max(asked - count("nl_question", "answered"), 0),
@@ -230,7 +230,7 @@ def overview(conn: sqlite3.Connection, period: str, now: float) -> dict:
 	"""Chiffres clés de la vue d'ensemble, chacun avec sa valeur de la période précédente (``*_prev``).
 
 	``median_visit_ms`` : médiane du temps visible des visites de la période (``None`` sans visite).
-	``searches_started`` : lignes ``search:started`` + ``search:retried`` (les deux lancent une recherche) ;
+	``searches_started`` : lignes ``search:started`` ;
 	``searches_blocked`` : lignes ``search:blocked`` (sous-ensemble des précédentes) ; ``questions_asked`` :
 	lignes ``nl_question:asked`` ; ``questions_unanswered`` : ``asked`` - ``answered`` (lignes, minimum 0).
 	Toutes ces lignes sont rattachées à une visite connue ; l'unité est la recherche / la question, pas le
@@ -678,7 +678,7 @@ def funnel_failures(
 	:type now: float
 	:param feature: clé de ``FEATURES``
 	:type feature: str
-	:return: (étape latérale, visites distinctes) : ``search`` -> blocked, retried ; ``key`` -> refused ; sinon vide
+	:return: (étape latérale, visites distinctes) : ``search`` -> blocked ; ``key`` -> refused ; sinon vide
 	:rtype: list[tuple[str, int]]
 	"""
 	if feature not in FEATURES:

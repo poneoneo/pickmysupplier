@@ -18,7 +18,14 @@ LOGURU_LEVEL: str | None = os.environ.get("LOGURU_LEVEL")
 # tests, where `st.secrets` would otherwise raise) so the rest of the
 # codebase can keep reading these two module-level constants unchanged
 # regardless of where the app is running.
-if not SCRAPINGBEE_API_KEY or not GROQ_API_KEY:
+#
+# Only when Streamlit is already running this process (`streamlit run app.py`
+# loads it before app.py): importing it from anywhere else — the FastAPI site
+# on the VPS has no `.env` key for ScrapingBee — installs Streamlit's own
+# handlers on the `uvicorn.access` logger, which silently turned Uvicorn's
+# access log back on despite `--no-access-log` (visitor IPs in the logs).
+_UNDER_STREAMLIT: bool = "streamlit" in sys.modules
+if _UNDER_STREAMLIT and (not SCRAPINGBEE_API_KEY or not GROQ_API_KEY):
 	try:
 		import streamlit as st
 
@@ -31,7 +38,7 @@ if not SCRAPINGBEE_API_KEY or not GROQ_API_KEY:
 # turns that instance into a "site has moved" page pointing to the new
 # domain (see site_move.py). Never set on the VPS, where the real app runs.
 MOVED_TO_URL: str = os.environ.get("MOVED_TO_URL", "")
-if not MOVED_TO_URL:
+if _UNDER_STREAMLIT and not MOVED_TO_URL:
 	try:
 		import streamlit as st
 

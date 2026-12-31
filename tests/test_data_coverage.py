@@ -19,7 +19,7 @@ from sourcing_intel_cli.data_coverage import (
 
 
 def _scraped_df() -> pd.DataFrame:
-	"""Shape of a live scrape from the search API (2026-11): no verification
+	"""Shape of a live scrape without card HTML (seen 2026-11): no verification
 	badge, the five boolean flags never sourced, some blank ratings (0.0)."""
 	return pd.DataFrame({
 		"product_name": ["a", "b", "c", "d"],

@@ -29,7 +29,7 @@ class FakeScraper:
 		self.page1_done = threading.Event()
 		self.calls: list[dict] = []
 
-	def __call__(self, *, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+	def __call__(self, *, save_in, key_words, page_results, api_key=None, mode="html", on_page=None):
 		self.calls.append({"key_words": key_words, "page_results": page_results, "mode": mode, "api_key": api_key})
 		for n in range(1, page_results + 1):
 			if self.block_at == n:
@@ -68,7 +68,6 @@ def search_jobs(monkeypatch, fake):
 	make()
 	monkeypatch.setattr(credits, "credits_limiter", SlidingWindowLimiter(limit=1000, window_seconds=3600))
 	monkeypatch.setattr(search, "search_limiter", SlidingWindowLimiter(limit=1000, window_seconds=3600), raising=False)
-	monkeypatch.setattr(search, "_failed_modes", type(search._failed_modes)())
 	yield make
 	if fake.gate is not None:
 		fake.gate.set()
@@ -105,10 +104,10 @@ def _job_id(html: str) -> str:
 	return re.search(r"/search/jobs/([0-9a-f]+)/progress", html).group(1)
 
 
-def _start(client, keywords: str = "wireless earbuds", mode: str = "html", pages: str = "1", headers: dict | None = None):
+def _start(client, keywords: str = "wireless earbuds", pages: str = "1", headers: dict | None = None):
 	return client.post(
 		"/search",
-		data={"keywords": keywords, "mode": mode, "pages": pages, "csrf_token": client.csrf},
+		data={"keywords": keywords, "pages": pages, "csrf_token": client.csrf},
 		headers=HTMX if headers is None else headers,
 	)
 
@@ -128,8 +127,8 @@ def _poll_until_286(client, job_id: str):
 	return response
 
 
-def _start_and_finish(client, mode: str = "html", keywords: str = "wireless earbuds", pages: str = "1"):
-	response = _start(client, keywords=keywords, mode=mode, pages=pages)
+def _start_and_finish(client, keywords: str = "wireless earbuds", pages: str = "1"):
+	response = _start(client, keywords=keywords, pages=pages)
 	return _poll_until_286(client, _job_id(response.text))
 
 
@@ -144,12 +143,21 @@ def test_search_page_without_key(client):
 	response = client.get("/search")
 	html = response.text
 	assert response.status_code == 200
-	assert 'name="keywords"' in html and 'name="pages"' in html and 'name="mode"' in html
-	assert "Search API" in html and "Results page" in html
-	assert "certification names" in html  # what a mode gains / lacks
+	assert 'name="keywords"' in html and 'name="pages"' in html and 'name="mode"' not in html
+	assert "Search API" not in html and "75 credits/page" in html
+	assert "certification names" in html  # what a search gets / lacks
 	assert re.search(r'<button[^>]*type="submit"[^>]*disabled', html)
 	assert 'hx-get="/key?slot=search-key-slot"' in html
 	assert 'value="1"' in html  # one page by default
+
+
+def test_estimate_refreshes_itself_not_the_job_area(client):
+	# The form targets #job-area and htmx attributes are inherited: without its
+	# own target the estimate's refresh landed in #job-area (shown twice, and
+	# over a running search's table on reload).
+	html = client.get("/search").text
+	tag = re.search(r'<div id="estimate"[^>]*>', html).group(0)
+	assert 'hx-target="this"' in tag
 
 
 def test_search_page_with_key_enables_button(client_with_key_590):
@@ -159,26 +167,26 @@ def test_search_page_with_key_enables_button(client_with_key_590):
 
 
 def test_estimate_with_balance(client_with_key_590):
-	html = client_with_key_590.get("/search/estimate?mode=html&pages=2").text
+	html = client_with_key_590.get("/search/estimate?pages=2").text
 	# 2 pages x 75 credits; 410 used of 1,000 before the search.
 	assert "≈ 120 products · ≈ 2 min · 150 credits · 560 / 1,000 used after this search" in html
 	assert "left" not in html and "This may use more credits" not in html
 
 
 def test_estimate_without_key_omits_used_after(client):
-	html = client.get("/search/estimate?mode=api&pages=3").text
-	assert "30 credits" in html and "used after" not in html and "left" not in html
+	html = client.get("/search/estimate?pages=3").text
+	assert "225 credits" in html and "used after" not in html and "left" not in html
 
 
 def test_estimate_warns_when_cost_exceeds_balance(client_with_key_590):
-	html = client_with_key_590.get("/search/estimate?mode=html&pages=10").text
+	html = client_with_key_590.get("/search/estimate?pages=10").text
 	assert "750 credits · 1,160 / 1,000 used after this search" in html
 	assert "This may use more credits than you have left — the search stops by itself when they run out." in html
 
 
 def test_estimate_bad_pages_is_inline_error(client):
 	for pages in ("0", "51", "abc", "", "9" * 5000):
-		response = client.get(f"/search/estimate?mode=html&pages={pages}")
+		response = client.get(f"/search/estimate?pages={pages}")
 		assert response.status_code == 200 and "from 1 to 50" in response.text
 
 
@@ -186,8 +194,8 @@ def test_estimate_uses_the_credit_limiter(client_with_key_590, monkeypatch):
 	from web.routes import credits
 
 	monkeypatch.setattr(credits, "credits_limiter", SlidingWindowLimiter(limit=1, window_seconds=3600))
-	assert "560 / 1,000 used after" in client_with_key_590.get("/search/estimate?mode=html&pages=2").text
-	html = client_with_key_590.get("/search/estimate?mode=html&pages=2").text
+	assert "560 / 1,000 used after" in client_with_key_590.get("/search/estimate?pages=2").text
+	html = client_with_key_590.get("/search/estimate?pages=2").text
 	assert "150 credits" in html and "used after" not in html
 
 
@@ -197,7 +205,7 @@ def test_estimate_with_refused_key_omits_used_after(client, monkeypatch):
 
 	monkeypatch.setattr("web.routes.credits.fetch_credit_balance", refused)
 	_add_key(client)
-	response = client.get("/search/estimate?mode=html&pages=1")
+	response = client.get("/search/estimate?pages=1")
 	assert response.status_code == 200 and "75 credits" in response.text and "used after" not in response.text
 
 
@@ -205,7 +213,7 @@ def test_estimate_with_refused_key_omits_used_after(client, monkeypatch):
 
 
 def test_start_requires_key_and_csrf(client):
-	assert client.post("/search", data={"keywords": "x", "mode": "html", "pages": "1"}).status_code == 403
+	assert client.post("/search", data={"keywords": "x", "pages": "1"}).status_code == 403
 
 
 def test_start_without_key_asks_for_it(client, fake):
@@ -215,19 +223,18 @@ def test_start_without_key_asks_for_it(client, fake):
 
 
 @pytest.mark.parametrize(
-	("keywords", "mode", "pages", "message"),
+	("keywords", "pages", "message"),
 	[
-		("   ", "html", "1", "Enter the keywords"),
-		("x" * 201, "html", "1", "200 characters"),
-		("earbuds", "html", "0", "from 1 to 50"),
-		("earbuds", "html", "51", "from 1 to 50"),
-		("earbuds", "html", "two", "from 1 to 50"),
-		("earbuds", "html", "9" * 5000, "from 1 to 50"),
-		("earbuds", "bogus", "1", "Choose a scraping mode"),
+		("   ", "1", "Enter the keywords"),
+		("x" * 201, "1", "200 characters"),
+		("earbuds", "0", "from 1 to 50"),
+		("earbuds", "51", "from 1 to 50"),
+		("earbuds", "two", "from 1 to 50"),
+		("earbuds", "9" * 5000, "from 1 to 50"),
 	],
 )
-def test_bad_input_gives_inline_errors(client_with_key_590, fake, keywords, mode, pages, message):
-	response = _start(client_with_key_590, keywords=keywords, mode=mode, pages=pages)
+def test_bad_input_gives_inline_errors(client_with_key_590, fake, keywords, pages, message):
+	response = _start(client_with_key_590, keywords=keywords, pages=pages)
 	assert response.status_code == 200 and message in response.text
 	assert 'class="field-error"' in response.text
 	assert fake.calls == [] and "/search/jobs/" not in response.text
@@ -239,9 +246,23 @@ def test_bad_input_without_htmx_rerenders_the_page(client_with_key_590):
 
 
 def test_keywords_are_stripped_and_key_passed_to_scraper(client_with_key_590, fake):
-	_start_and_finish(client_with_key_590, keywords="  wireless earbuds  ", mode="api", pages="2")
+	_start_and_finish(client_with_key_590, keywords="  wireless earbuds  ", pages="2")
 	(call,) = fake.calls
-	assert call == {"key_words": "wireless earbuds", "page_results": 2, "mode": "api", "api_key": "SECRETKEY987"}
+	assert call == {"key_words": "wireless earbuds", "page_results": 2, "mode": "html", "api_key": "SECRETKEY987"}
+
+
+def test_a_submitted_mode_cannot_bring_back_the_search_api(client_with_key_590, fake):
+	# The internal search API mode was removed on 2026-12-31: an old form or a
+	# hand-made request asking for it still gets the results page.
+	client_with_key_590.post(
+		"/search",
+		data={"keywords": "earbuds", "mode": "api", "pages": "1", "csrf_token": client_with_key_590.csrf},
+		headers=HTMX,
+	)
+	from web.routes import search
+
+	search.job_manager.shutdown()
+	assert [c["mode"] for c in fake.calls] == ["html"]
 
 
 def test_start_then_poll_until_done(client_with_key_590):
@@ -337,21 +358,6 @@ def test_server_busy(client_a, client_b, fake, fake_balance_590, search_jobs):
 	_assert_message_only(response, "Server busy, try again in a minute.")
 
 
-def test_retry_answered_server_busy_keeps_the_failed_block(client_a, client_b, fake, fake_balance_590, search_jobs):
-	search_jobs(max_workers=1)
-	_add_key(client_a)
-	_add_key(client_b, "OTHERKEY123")
-	fake.block_at = 1
-	final = _start_and_finish(client_a, mode="api", pages="2")
-	job_id = re.search(r'name="job_id" value="([0-9a-f]+)"', final.text).group(1)
-	fake.block_at = None
-	fake.gate = threading.Event()
-	_start(client_b, pages="2")
-	assert fake.page1_done.wait(10)
-	retry = client_a.post("/search/retry", data={"job_id": job_id, "csrf_token": client_a.csrf}, headers=HTMX)
-	_assert_message_only(retry, "Server busy, try again in a minute.")
-
-
 def test_bad_input_leaves_the_running_search_alone(client_with_key_590, fake):
 	fake.gate = threading.Event()
 	_start(client_with_key_590, pages="2")
@@ -403,18 +409,6 @@ def test_searches_are_limited_per_connection(client_with_key_590, fake, two_sear
 	assert len(fake.calls) == 2
 
 
-def test_retries_count_toward_the_search_limit(client_with_key_590, fake, two_searches_per_hour):
-	fake.block_at = 1
-	_start_and_finish(client_with_key_590, mode="api")
-	final = _start_and_finish(client_with_key_590, mode="api", keywords="headsets")
-	job_id = re.search(r'name="job_id" value="([0-9a-f]+)"', final.text).group(1)
-	retry = client_with_key_590.post(
-		"/search/retry", data={"job_id": job_id, "csrf_token": client_with_key_590.csrf}, headers=HTMX
-	)
-	_assert_message_only(retry, TOO_MANY)
-	assert len(fake.calls) == 2
-
-
 def test_refused_starts_do_not_use_up_the_limit(client_with_key_590, fake, two_searches_per_hour):
 	fake.gate = threading.Event()
 	first = _start(client_with_key_590, pages="2")
@@ -429,63 +423,31 @@ def test_refused_starts_do_not_use_up_the_limit(client_with_key_590, fake, two_s
 # --- End states ---------------------------------------------------------------------
 
 
-def test_blocked_offers_retry_with_other_mode(client_with_key_590, blocking_scraper):
-	final = _start_and_finish(client_with_key_590, mode="api")
-	assert "Retry with Results page mode" in final.text
-	assert "Search API" in final.text and "captcha" in final.text and "10 credits spent" in final.text
-	assert 'hx-post="/search/retry"' in final.text and client_with_key_590.csrf in final.text
-
-
-def test_retry_starts_the_other_mode(client_with_key_590, fake):
-	fake.block_at = 1
-	final = _start_and_finish(client_with_key_590, mode="api", pages="2")
-	job_id = re.search(r'name="job_id" value="([0-9a-f]+)"', final.text).group(1)
-	fake.block_at = None
-	retry = client_with_key_590.post(
-		"/search/retry", data={"job_id": job_id, "csrf_token": client_with_key_590.csrf}, headers=HTMX
-	)
-	assert retry.status_code == 200
-	done = _poll_until_286(client_with_key_590, _job_id(retry.text))
-	assert "Compare them" in done.text
-	assert [c["mode"] for c in fake.calls] == ["api", "html"]
-	assert fake.calls[1]["key_words"] == "wireless earbuds" and fake.calls[1]["page_results"] == 2
-
-
-def test_retry_requires_csrf(client_with_key_590):
-	assert client_with_key_590.post("/search/retry", data={"job_id": "deadbeef"}).status_code == 403
-
-
-def test_retry_unknown_job(client_with_key_590, fake):
-	r = client_with_key_590.post(
-		"/search/retry", data={"job_id": "deadbeef", "csrf_token": client_with_key_590.csrf}, headers=HTMX
-	)
-	assert r.status_code == 200 and "was interrupted" in r.text and fake.calls == []
-
-
-def test_both_modes_failed_points_to_example(client_with_key_590, blocking_scraper):
-	_start_and_finish(client_with_key_590, mode="api")
-	final = _start_and_finish(client_with_key_590, mode="html")
-	assert "already failed in this session too" in final.text and "Retry with" not in final.text
+def test_blocked_points_to_the_example_without_a_retry(client_with_key_590, blocking_scraper):
+	final = _start_and_finish(client_with_key_590)
+	assert "captcha" in final.text and "75 credits spent" in final.text
 	assert "/explore?dataset=example" in final.text
-
-
-def test_failed_modes_marked_on_the_form(client_with_key_590, blocking_scraper):
-	_start_and_finish(client_with_key_590, mode="api")
-	html = client_with_key_590.get("/search").text
-	assert html.count("failed earlier in this session") == 1
+	assert "Retry" not in final.text and "/search/retry" not in final.text
 
 
 def test_blocked_on_page_2_keeps_page_1(client_with_key_590, fake):
 	fake.block_at = 2
-	final = _start_and_finish(client_with_key_590, mode="html", pages="2")
-	assert _rows(final.text) == 3 and "Retry with Search API mode" in final.text
+	final = _start_and_finish(client_with_key_590, pages="2")
+	assert _rows(final.text) == 3 and "Retry" not in final.text
 	assert "/explore?dataset=wireless+earbuds" in final.text
 
 
-def test_no_products_offers_other_mode(client_with_key_590, monkeypatch, fake):
+def test_no_products_says_so_and_points_to_the_example(client_with_key_590, monkeypatch, fake):
 	monkeypatch.setitem(globals(), "_page", lambda n: "<html><body><p>No results</p></body></html>")
-	final = _start_and_finish(client_with_key_590, mode="html")
-	assert "no product could be read" in final.text and "Retry with Search API mode" in final.text
+	final = _start_and_finish(client_with_key_590)
+	assert "no product could be read" in final.text and "/explore?dataset=example" in final.text
+
+
+def test_the_retry_route_is_gone(client_with_key_590, fake):
+	response = client_with_key_590.post(
+		"/search/retry", data={"job_id": "deadbeef", "csrf_token": client_with_key_590.csrf}, headers=HTMX
+	)
+	assert response.status_code in (404, 405) and fake.calls == []
 
 
 @pytest.mark.parametrize(
@@ -536,10 +498,6 @@ def test_lifespan_shuts_the_job_manager_down_without_waiting(app, monkeypatch):
 # --- Review fixes ---------------------------------------------------------------------
 
 
-def _retry(client, job_id: str):
-	return client.post("/search/retry", data={"job_id": job_id, "csrf_token": client.csrf}, headers=HTMX)
-
-
 def _final(job_id: str):
 	from web.routes import search
 
@@ -548,67 +506,10 @@ def _final(job_id: str):
 	return final
 
 
-def test_retry_keeps_the_first_attempts_offers(client_with_key_590, fake):
-	from sourcing_intel_cli.explore_data import load_products_with_suppliers
-
-	fake.block_at = 2
-	first_id = _job_id(_start(client_with_key_590, mode="html", pages="2").text)
-	first = _final(first_id)
-	assert first.state == "blocked" and len(load_products_with_suppliers(first.db_path)) == 3
-
-	fake.block_at = None
-	retry = _retry(client_with_key_590, first_id)
-	assert "3 offers from the Results page attempt are kept" in retry.text
-	assert 'href="/explore?dataset=wireless+earbuds"' in retry.text
-	second = _final(_job_id(retry.text))
-	assert second.db_path != first.db_path and second.db_path.name.endswith(".search_api.sqlite")
-
-	# The paid-for offers of the blocked attempt are still there, the retry has its own.
-	assert len(load_products_with_suppliers(first.db_path)) == 3
-	assert len(load_products_with_suppliers(second.db_path)) == 6
-
-	done = _progress(client_with_key_590, second.id)
-	assert done.status_code == 286 and "Compare them" in done.text
-	assert 'href="/explore?dataset=wireless+earbuds+%28search+api%29"' in done.text
-	explore = client_with_key_590.get("/explore?dataset=wireless+earbuds+%28search+api%29")
-	assert explore.status_code == 200
-	assert "<option value=\"wireless earbuds\"" in explore.text
-	assert "selected>wireless earbuds (search api)<" in explore.text
-
-
-def test_outcome_recorded_without_polling(client_with_key_590, blocking_scraper):
-	_final(_job_id(_start(client_with_key_590, mode="api").text))
-	assert client_with_key_590.get("/search").text.count("failed earlier in this session") == 1
-	second = _job_id(_start(client_with_key_590, mode="html").text)
-	_final(second)
-	calls = len(blocking_scraper.calls)
-	response = _retry(client_with_key_590, second)
-	assert response.status_code == 200 and "already failed in this session too" in response.text
-	assert "/search/jobs/" not in response.text and len(blocking_scraper.calls) == calls
-
-
-def test_retry_refused_for_a_finished_search(client_with_key_590, fake):
-	job_id = _job_id(_start(client_with_key_590).text)
-	_final(job_id)
-	response = _retry(client_with_key_590, job_id)
-	assert response.status_code == 200 and "Only a search the marketplace blocked can be retried" in response.text
-	assert "/search/jobs/" not in response.text and len(fake.calls) == 1
-
-
-def test_retry_refused_for_another_sessions_job(client_a, client_b, fake, fake_balance_590):
-	fake.block_at = 1
-	_add_key(client_a)
-	_add_key(client_b, "OTHERKEY123")
-	job_id = _job_id(_start(client_a, mode="api").text)
-	_final(job_id)
-	response = _retry(client_b, job_id)
-	assert response.status_code == 200 and "was interrupted" in response.text and len(fake.calls) == 1
-
-
 def test_final_answer_refreshes_credits_after_swap(client_with_key_590, fake):
 	for setup in (lambda: None, lambda: setattr(fake, "block_at", 1)):
 		setup()
-		job_id = _job_id(_start(client_with_key_590, mode="api").text)
+		job_id = _job_id(_start(client_with_key_590).text)
 		_final(job_id)
 		response = _progress(client_with_key_590, job_id)
 		assert response.status_code == 286

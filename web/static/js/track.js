@@ -136,7 +136,7 @@
 		// Interaction steps. "changed" listens to input/change events, "opened" to click/focusin,
 		// submit-type steps to a validated submit (a submit blocked by native validation never fires it),
 		// everything else to clicks.
-		var SUBMIT_STEPS = { asked: 1, started: 1, added: 1, retried: 1 };
+		var SUBMIT_STEPS = { asked: 1, started: 1, added: 1 };
 		var done = {};
 		function record(node) {
 			var feature = node.getAttribute('data-feature');

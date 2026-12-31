@@ -33,7 +33,7 @@ class Scraper:
 		self.block_at: int | None = None
 		self.raise_exc: Exception | None = None
 
-	def __call__(self, *, save_in, key_words, page_results, api_key=None, mode="api", on_page=None):
+	def __call__(self, *, save_in, key_words, page_results, api_key=None, mode="html", on_page=None):
 		for n in range(1, page_results + 1):
 			if self.block_at == n:
 				raise TargetSiteBlockedError("captcha", mode=mode)
@@ -56,7 +56,6 @@ def jobs(monkeypatch, scraper):
 	monkeypatch.setattr(nl, "nl_limiter", SlidingWindowLimiter(30, 3600))
 	monkeypatch.setattr(nl, "ip_limiter", SlidingWindowLimiter(60, 3600))
 	monkeypatch.setattr(nl, "global_limiter", SlidingWindowLimiter(500, 86400))
-	monkeypatch.setattr(search, "_failed_modes", type(search._failed_modes)())
 	monkeypatch.setattr(
 		"web.routes.credits.fetch_credit_balance", lambda key: CreditBalance(max_credits=1000, used_credits=410)
 	)

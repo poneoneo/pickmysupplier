@@ -98,7 +98,7 @@ def ingest_page(
 ) -> IngestResult:
 	"""Save one scraped page to disk, parse it and ingest what it contains.
 
-	:param content: Raw page content (HTML or search API JSON).
+	:param content: Raw page HTML.
 	:type content: str
 	:param page_number: 1-based page number, used for the sub-folder name.
 	:type page_number: int

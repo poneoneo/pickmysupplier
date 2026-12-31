@@ -1,7 +1,10 @@
 """Vérifie la configuration de déploiement (lecture texte des fichiers)."""
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -183,3 +186,17 @@ def test_ignore_rule_does_not_hide_the_source_package() -> None:
 	assert ignored("analytics/analytics.sqlite")
 	assert not ignored("web/analytics/x.py")
 
+
+
+def test_importing_the_site_keeps_the_access_log_off() -> None:
+	"""Le site ne charge jamais Streamlit, qui rallumait le journal d'accès."""
+	code = (
+		"import logging, sys\n"
+		"import web.main\n"
+		"print('streamlit' in sys.modules, len(logging.getLogger('uvicorn.access').handlers))\n"
+	)
+	env = {k: v for k, v in os.environ.items() if k not in ("SCRAPINGBEE_API_KEY", "MOVED_TO_URL")}
+	out = subprocess.run(
+		[sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True,
+	).stdout.split()
+	assert out[-2:] == ["False", "0"]

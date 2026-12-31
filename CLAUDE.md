@@ -41,7 +41,7 @@ Streamlit Cloud.
 Le site a 4 pages (`web/routes/`, templates dans `web/templates/`, site en
 anglais) : **Home** (pitch), **Explore** (sélecteur de jeu de données +
 recherche en langage naturel + graphiques), **Search** (scraping en direct
-page par page, relevé en arrière-plan, repli sur l'autre mode — la clé
+page par page, relevé en arrière-plan, arrêt dès un captcha — la clé
 ScrapingBee personnelle du visiteur est **obligatoire**, gardée en mémoire
 serveur seulement, pas de clé partagée : voir Historique des décisions,
 2026-09-06 ; pastille « Credits used » dans la barre de navigation =
@@ -55,9 +55,10 @@ gratuite, comment les données sont organisées, mode d'emploi). Thème clair
 ## Stack technique
 
 - **Scraping** : Playwright (`playwright.request` comme client HTTP pur, pas de
-  navigateur piloté), via ScrapingBee (API REST, proxy premium sans rendu JS),
-  qui interroge l'API de recherche produits du site (JSON) — voir Historique
-  des décisions (2026-11-18).
+  navigateur piloté), via ScrapingBee (API REST, proxy stealth avec rendu JS),
+  qui lit la page de résultats HTML publique du site (cartes produits) — voir
+  Historique des décisions (2026-12-31 : l'API de recherche interne a été
+  retirée).
   Syphoon a été retiré (service disparu) puis BrightData (CDP, Scraping
   Browser) a aussi été retiré le 2026-08-20 à la demande de l'utilisateur —
   ScrapingBee est maintenant le seul fournisseur de proxy. Chaque visiteur
@@ -224,8 +225,7 @@ pour le détail.
    puis sauvegardée via `ingest.ingest_page` → `html_to_disk.write_to_disk`,
    dans `sessions/<session_id>/scraped_pages/<slug>/page_<n>/` (chemins
    construits par `JobManager.start`, `slug` venant de
-   `datasets.slugify(keywords)`, plus un suffixe `.<mode>` (ex. `.search_api`) pour un relevé
-   relancé dans l'autre mode, qui a son propre jeu). **Relance des mêmes
+   `datasets.slugify(keywords)`). **Relance des mêmes
    mots-clés** : les pages vont d'abord dans un couple caché
    `db/.staging_sourcing_intel_<slug>.sqlite` + `scraped_pages/.staging_<slug>/`
    (jamais listé par `discover_databases`) ; à la première page **avec
@@ -514,7 +514,8 @@ le numéro, relancer `python -m pytest`, puis commit.
   avant le lancement. Si un mode échoue (captcha, ou pages lues sans aucun
   produit), l'app arrête à la page 1, explique, et propose un bouton
   « Retry with <autre mode> » ; si les deux ont échoué dans la session,
-  elle ne propose plus rien et renvoie vers la démo.
+  elle ne propose plus rien et renvoie vers la démo. **Remplacé le
+  2026-12-31, voir plus bas.**
 
 - **Sortie de Streamlit le 2026-12-27** — l'interface Streamlit
   (`app.py`, ~980 lignes, `st.navigation`) a été remplacée par un site
@@ -558,7 +559,12 @@ le numéro, relancer `python -m pytest`, puis commit.
   identifiant de visite, aucune étape serveur n'est enregistrée.
   Journal d'accès d'Uvicorn désactivé (`--no-access-log` dans le
   `Dockerfile`) pour tenir la promesse « aucune IP » (Caddy n'a pas de
-  directive `log`, donc ne journalise pas les requêtes) ; un échec de
+  directive `log`, donc ne journalise pas les requêtes). Piège trouvé en
+  production : `sourcing_intel_cli/__init__.py` importait Streamlit pour
+  lire `st.secrets` quand une clé manque (toujours le cas sur le VPS), et
+  Streamlit réinstalle ses propres journaux sur `uvicorn.access`, ce qui
+  rallumait le journal d'accès malgré l'option ; le repli `st.secrets` ne
+  s'active plus que si Streamlit est déjà chargé (`streamlit run`). Un échec de
   question en langage naturel n'est journalisé que par son type
   d'exception. `POST /t` a aussi un budget global de 3000 événements/min
   (au pire une panne de mesure, jamais un disque plein) et ignore les
@@ -571,6 +577,24 @@ le numéro, relancer `python -m pytest`, puis commit.
   révoquée à la déconnexion, au redémarrage/déploiement et au changement du
   hash ; **404** partout si le hash n'est pas configuré. Le propriétaire se
   reconnecte donc après chaque déploiement.
+
+- **API de recherche interne retirée le 2026-12-31** — à la demande de
+  l'utilisateur. Elle répondait par un captcha à toutes les requêtes depuis
+  le 2026-12-20, et appeler un point d'accès non public était le plus gros
+  risque CGU du projet (au-delà du scraping de pages publiques). Il ne reste
+  qu'un mode, **Results page** (`SCRAPE_MODES` n'a plus que `"html"`,
+  `DEFAULT_SCRAPE_MODE`) : 75 crédits/page, ~60 produits, badge « vérifié »,
+  sans notes produit/livraison/service ni noms de certifications (signalé par
+  `data_coverage.py` ; l'accueil et l'aide disent « example dataset only »).
+  Retirés avec : `urls_pusher`/`SEARCH_API_URL`, la lecture des pages `.json`
+  (`scrape_from_disk`, `write_to_disk` n'écrit plus que du `.html`), le choix
+  du mode sur la page Search, la route `POST /search/retry`, le registre des
+  modes en échec par session, le `dataset_suffix` de `JobManager.start` et
+  l'étape de mesure `search:retried`. Un champ `mode` envoyé au formulaire est
+  ignoré (testé : il ne peut pas ramener l'API). Un relevé bloqué s'arrête,
+  garde les offres déjà payées et renvoie vers l'exemple. Les règles de
+  lecture des offres (avis manquants, prix hors USD rejetés…) restent testées
+  directement sur des offres (`tests/fixtures/offer_dicts_sample.json`).
 
 ## Prochaines étapes possibles (non commencées)
 

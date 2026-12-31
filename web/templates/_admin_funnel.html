@@ -1,4 +1,4 @@
-{#- Funnel of one feature (HTMX fragment, also included by admin_features.html): steps, then failures and retries apart. -#}
+{#- Funnel of one feature (HTMX fragment, also included by admin_features.html): steps, then failures apart. -#}
 {% import "_admin_macros.html" as m %}
 <h2 id="funnel-title">{{ funnel.label }}</h2>
 {% if not db_ok %}
@@ -20,8 +20,8 @@ Each step counts the visits that reached it; the percentage is the share of visi
 </ol>
 {% if funnel.drop %}<p class="adm-funnel-note">Biggest drop: from “{{ funnel.drop.before }}” to “{{ funnel.drop.after }}”, where <span class="num">{{ funnel.drop.kept }}</span> went on.</p>{% endif %}
 {% if funnel.failures %}
-<h3 class="adm-sub">Failures and retries</h3>
-<p class="adm-why">Visits that were blocked, refused or retried, counted apart: this is not drop-off, and a retry is a recovery.</p>
+<h3 class="adm-sub">Failures</h3>
+<p class="adm-why">Visits that were blocked or refused, counted apart: this is not drop-off.</p>
 <ul class="adm-failures">
 	{%- for f in funnel.failures %}
 	<li><span class="adm-sev adm-sev-warning" aria-hidden="true"></span><span>{{ f.label }}</span><span class="num adm-funnel-count">{{ f.count }}</span></li>

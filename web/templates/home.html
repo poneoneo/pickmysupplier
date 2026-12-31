@@ -22,7 +22,7 @@
 			<h3>2. We collect the offers</h3>
 			<ul class="plain">
 				{% for m in modes %}
-				<li><strong>{{ m.label }}</strong>: <span class="num">{{ m.duration }} / page · {{ m.credits }} credits</span>, about {{ m.products }} products{% if m.is_default %} (default){% endif %}</li>
+				<li><strong>{{ m.label }}</strong>: <span class="num">{{ m.duration }} / page · {{ m.credits }} credits</span>, about {{ m.products }} products</li>
 				{% endfor %}
 			</ul>
 			<p class="note">Durations are estimates measured on real searches; they vary with the marketplace.</p>
@@ -43,11 +43,11 @@
 		<li>Review score and number of reviews</li>
 		<li>Supplier country</li>
 		<li>Years as a supplier</li>
-		<li>Verified supplier badge <em>(depends on mode)</em></li>
-		<li>Certifications <em>(depends on mode)</em></li>
-		<li>Product rating <em>(depends on mode)</em></li>
-		<li>Shipping rating <em>(depends on mode)</em></li>
-		<li>Supplier service rating <em>(depends on mode)</em></li>
+		<li>Verified supplier badge</li>
+		<li>Certifications <em>(example dataset only)</em></li>
+		<li>Product rating <em>(example dataset only)</em></li>
+		<li>Shipping rating <em>(example dataset only)</em></li>
+		<li>Supplier service rating <em>(example dataset only)</em></li>
 	</ul>
 </section>
 
