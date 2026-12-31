@@ -14,7 +14,7 @@ from sourcing_intel_cli.chart_builder import (
 from sourcing_intel_cli.data_coverage import mark_missing_values
 from sourcing_intel_cli.explore_data import load_products_with_suppliers, load_world_geojson
 from sourcing_intel_cli.ingest import ensure_demo_db
-from sourcing_intel_cli.proxies_providers import DEFAULT_SCRAPE_MODE, SCRAPE_MODES
+from sourcing_intel_cli.proxies_providers import SCRAPE_MODES
 from loguru import logger
 
 from web.charts import chart_context
@@ -42,7 +42,7 @@ def format_duration(seconds: int) -> str:
 def mode_summaries() -> list[dict]:
 	"""Describe each scrape mode for the "How it works" step.
 
-	:return: one dict per mode (label, duration, credits, products, flags)
+	:return: one dict per mode (label, duration, credits, products)
 	:rtype: list[dict]
 	"""
 	return [
@@ -51,9 +51,8 @@ def mode_summaries() -> list[dict]:
 			"duration": format_duration(mode.seconds_per_page),
 			"credits": mode.credits_per_page,
 			"products": mode.products_per_page,
-			"is_default": key == DEFAULT_SCRAPE_MODE,
 		}
-		for key, mode in SCRAPE_MODES.items()
+		for mode in SCRAPE_MODES.values()
 	]
 
 

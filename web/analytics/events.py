@@ -13,7 +13,7 @@ FEATURES: dict[str, tuple[str, ...]] = {
 	"best_picks": ("shown", "opened"),
 	"nl_question": ("opened", "asked", "answered", "chart_shown"),
 	"csv_export": ("clicked",),
-	"search": ("opened", "estimated", "started", "first_page", "done", "blocked", "retried"),
+	"search": ("opened", "estimated", "started", "first_page", "done", "blocked"),
 	"key": ("form_opened", "added", "refused"),
 	"help": ("opened",),
 }

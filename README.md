@@ -208,14 +208,13 @@ reachable from the top navigation.
   buttons: **Start a search** and **See an example (free)**.
 - **How it works**, in three steps: your keywords and your free
   ScrapingBee key, the collection of the offers, then the comparison.
-  Each scraping mode shows its estimated time and cost per page, from
-  real searches: **Results page** about 40 s / page for 75 credits
-  (about 60 products), **Search API** about 15 s / page for 10 credits
-  (about 40 products).
+  The estimated time and cost per page come from real searches: about
+  40 s / page for 75 credits (about 60 products).
 - **What we collect**: price range, minimum order quantity, units sold,
   review score and count, supplier country and years on the
-  marketplace, plus the fields only one mode provides (verified badge,
-  certifications, product / shipping / supplier service ratings).
+  marketplace, and the verified badge. Certifications and product /
+  shipping / supplier service ratings are only in the example dataset:
+  a live search can't read them.
 - **Charts you get**: thumbnails built from the example dataset; a click
   opens the full example in Explore.
 
@@ -262,26 +261,24 @@ reachable from the top navigation.
   period, as ScrapingBee's dashboard counts them (e.g. `570 / 1,000`),
   turning amber from 80 % and red from 95 %.
 - **Estimate before launching**: expected products, duration and
-  credits for the chosen mode and number of pages, and the credits used
+  credits for the number of pages, and the credits used
   once the search has run, with a warning when it may exceed your
   allowance (the search stops by itself when the credits run out).
 - **Results page by page**: each page is validated and stored as soon as
   it arrives, and its offers appear at the bottom of the table without
   moving the rows already shown. If the marketplace blocks page 3,
   pages 1 and 2 are kept.
-- **Retry in the other mode**: if a mode is blocked (captcha) or
-  returns no product, the search stops at the first page to save
-  credits and offers to retry in the other mode. The retry gets its own
-  dataset, so the offers the first attempt already paid for stay
-  available. If both modes failed during the visit, the site points to
-  the example instead.
+- **Stops early when blocked**: if the marketplace answers with a
+  captcha or a page has no product, the search stops there to save
+  credits, keeps the offers already collected, and points to the
+  example.
 - **Same keywords again**: re-running a search replaces its previous
   dataset only once the new run has stored offers of its own; a run that
   is blocked or fails before that leaves the old offers untouched.
 
 ### ❓ Help
 
-How to get a free ScrapingBee key step by step, the two search modes
+How to get a free ScrapingBee key step by step, what a search costs
 (credits, products and time per page), what each field means (MOQ,
 unknown MOQ, reviews, missing fields), how to read the best-pick cards,
 and how long your data is kept (your browser session, deleted from the
