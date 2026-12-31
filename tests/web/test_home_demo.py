@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from web.home_demo import build_home_demo, saving, state_at
+from web.home_demo import build_home_demo, demo_view, saving, state_at
 from web.routes import pages
 
 
@@ -53,3 +53,19 @@ def test_incomplete_category_is_refused(df, column):
 def test_empty_category_is_refused(df):
 	with pytest.raises(ValueError):
 		build_home_demo(df[df["product_name"].str.startswith("cotton")])
+
+
+def test_view_at_twenty_units(demo):
+	view = demo_view(demo, 20)
+	assert [kind for _, kind in view["tiles"]] == ["pick", "closed", "closed", "best", "open", "open", "pick", "open"]
+	assert [o["id"] for o, _ in view["rows"]] == [0, 3, 4, 5, 6, 7, 1, 2]
+	assert view["open_count"] == 6 and view["next"] == {"from": 50, "count": 1}
+	assert view["cheapest"]["id"] == 0 and view["best_rated"]["id"] == 6 and view["best_buy"]["id"] == 3
+
+
+def test_view_when_everything_is_open(demo):
+	assert demo_view(demo, 100)["next"] is None
+
+
+def test_best_buy_wins_over_cheapest(demo):
+	assert demo_view(demo, 50)["tiles"][0] == (0, "best")

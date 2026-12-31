@@ -119,3 +119,42 @@ def saving(demo: dict, quantity: int) -> float:
 	"""
 	state = state_at(demo, quantity)
 	return (state["middle_price"] - demo["offers"][state["best_buy"]]["price"]) * quantity
+
+
+def demo_view(demo: dict, quantity: int) -> dict:
+	"""Tout ce que la page affiche à une quantité, avant tout JavaScript.
+
+	``home.js`` refait cette mise en forme à partir du même JSON ; les choix
+	viennent des états, jamais d'un calcul ici ou là-bas.
+
+	:param demo: résultat de ``build_home_demo``
+	:type demo: dict
+	:param quantity: quantité voulue
+	:type quantity: int
+	:return: offres choisies, carrés, lignes du tableau, seuil suivant, économie
+	:rtype: dict
+	"""
+	offers, state = demo["offers"], state_at(demo, quantity)
+	picks = (state["cheapest"], state["best_rated"])
+
+	def kind(offer: dict) -> str:
+		if offer["moq"] > quantity:
+			return "closed"
+		if offer["id"] == state["best_buy"]:
+			return "best"
+		return "pick" if offer["id"] in picks else "open"
+
+	threshold = next((s["from"] for s in demo["states"] if s["from"] > quantity), None)
+	return {
+		"quantity": quantity,
+		"cheapest": offers[state["cheapest"]],
+		"best_rated": offers[state["best_rated"]],
+		"best_buy": offers[state["best_buy"]],
+		"middle_price": state["middle_price"],
+		"middle_rating": state["middle_rating"],
+		"saving": saving(demo, quantity),
+		"tiles": [(o["id"], kind(o)) for o in offers],
+		"rows": [(o, kind(o)) for o in sorted(offers, key=lambda o: (o["moq"] > quantity, o["id"]))],
+		"open_count": sum(o["moq"] <= quantity for o in offers),
+		"next": threshold and {"from": threshold, "count": sum(o["moq"] == threshold for o in offers)},
+	}

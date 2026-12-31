@@ -11,7 +11,7 @@ from web import main as web_main
 def test_lifespan_schedules_the_purge(monkeypatch):
 	calls: list[object] = []
 	monkeypatch.setattr(web_main, "cleanup_stale_sessions", lambda **kw: calls.append(kw))
-	monkeypatch.setattr(web_main, "warm_demo_charts", lambda: None, raising=False)
+	monkeypatch.setattr(web_main, "warm_home_demo", lambda: None, raising=False)
 	app = web_main.create_app(secret_key="k")
 	with TestClient(app):
 		assert not app.state.purge_task.done()

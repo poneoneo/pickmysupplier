@@ -23,16 +23,16 @@ from web.routes.credits import router as credits_router
 from web.routes.explore import router as explore_router
 from web.routes.nl import router as nl_router
 from web.routes.pages import router as pages_router
-from web.routes.pages import warm_demo_charts
+from web.routes.pages import warm_home_demo
 from web.routes.search import router as search_router
 
 
 async def _warm_in_background() -> None:
-	"""Warm the Home charts off the event loop; a failure is logged, never raised."""
+	"""Build the Home demo off the event loop; a failure is logged, never raised."""
 	try:
-		await asyncio.to_thread(warm_demo_charts)
+		await asyncio.to_thread(warm_home_demo)
 	except Exception:  # noqa: BLE001
-		logger.exception("Warming the Home charts failed; Home will retry on first request")
+		logger.exception("Building the Home demo failed; Home will retry on first request")
 
 
 PURGE_INTERVAL_SECONDS = 3600

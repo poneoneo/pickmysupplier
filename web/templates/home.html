@@ -1,68 +1,198 @@
 {% extends "base.html" %}
+{% from "_marks.html" import mark, mark_symbols %}
+{% macro units(n) %}{{ n }} unit{{ "" if n == 1 else "s" }}{% endmacro %}
+{% macro money(v) %}${{ "{:,.2f}".format(v) }}{% endmacro %}
+{% macro chevron() %}<svg class="chevron" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5l4.5 4.5L6 12.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+{% macro tick_icon() %}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.3l2.4 2.4 4.6-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+{#- Drawing area of the chart: prices 0 to 200, ratings 3 to 5. home.js uses the same rating scale. -#}
+{% macro plot_x(price) %}{{ (30 + price / 200 * 216)|round(1) }}{% endmacro %}
+{% macro plot_y(rating) %}{{ (184 - (rating - 3) * 85)|round(1) }}{% endmacro %}
+{% set meaning = {
+	"best": "Your best buy",
+	"pick": "Cheapest or best rated",
+	"open": "Accepts your quantity",
+	"closed": "Needs a bigger order",
+} %}
 {% block title %}PickMySupplier · Compare B2B suppliers{% endblock %}
-{% block scripts %}<script src="{{ static_url('js/charts.js') }}" defer></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ static_url('css/home.css') }}">{% endblock %}
+{% block vendor %}{% endblock %}
+{% block body_class %}home{% endblock %}
+{% block main_class %}home-main{% endblock %}
 {% block content %}
-<section class="hero">
-	<h1>Compare hundreds of suppliers in minutes</h1>
-	<p class="lead">Prices, minimum orders, ratings and years of activity side by side, from a B2B marketplace search.</p>
-	<p class="actions">
-		<a class="button primary" href="/search">Start a search</a>
-		<a class="button" href="/explore?dataset=example">See an example (free)</a>
-	</p>
+<section class="wide opening">
+	<span class="tag">Portfolio project, free to try</span>
+	<h1>Somewhere, someone sells it for less. <span class="soft">Find them.</span></h1>
+	<p class="sub"><strong>Say how many you need.</strong> PickMySupplier checks every offer and puts a cross on the one worth ordering.</p>
+	<a class="cta" href="/explore?dataset=example">Try it on the example{{ chevron() }}</a>
+	<p class="cta-note">No account. Live searches use your own free ScrapingBee key.</p>
+
+	{% if demo %}
+	{{ mark_symbols() }}
+	<script type="application/json" id="home-demo">{{ demo|tojson }}</script>
+	<div class="demo-zone">
+		<div class="band" aria-hidden="true">
+			{% for id, kind in view.tiles %}<span class="tile {{ kind }}" data-offer="{{ id }}">{{ mark(kind) }}</span>{% endfor %}
+		</div>
+		<div class="demo" id="demo">
+			<div class="demo-top"><b>PickMySupplier</b><span class="source">Phone cases <span>from the example</span></span></div>
+			<div class="demo-body">
+				<div>
+					<div class="quantity">
+						<div class="ask-units">
+							<label for="q">How many units do you need?</label>
+							<output id="qv" for="q" aria-live="off">{{ units(view.quantity) }}</output>
+						</div>
+						<div class="slide" id="slide" hidden>
+							<input type="range" id="q" min="{{ slider.min }}" max="{{ slider.max }}" value="{{ view.quantity }}" aria-valuetext="{{ units(view.quantity) }}" aria-describedby="fit">
+							{% for n in slider.ticks %}
+							<button type="button" class="tick" data-quantity="{{ n }}" aria-label="{{ units(n) }}" style="--at:{{ (n - slider.min) / (slider.max - slider.min) }}">{{ n }}</button>
+							{% endfor %}
+						</div>
+						<p class="fit" id="fit"><b>{{ view.open_count }} of {{ demo.offers|length }} offers</b> accept this order. {% if view.next %}Order {{ view.next["from"] }} and {{ view.next["count"] }} more {{ "opens" if view.next["count"] == 1 else "open" }} up.{% else %}Every supplier is open to you.{% endif %}</p>
+						<p class="visually-hidden" id="fit-live" role="status"></p>
+					</div>
+					<div class="choices">
+						<div class="choice saving" id="pick-saving">
+							{{ mark("best") }}
+							<small>{% if view.saving > 0 %}You save on {{ units(view.quantity) }}{% else %}At {{ units(view.quantity) }}{% endif %}</small>
+							<div class="v{% if view.saving <= 0 %} none{% endif %}">{% if view.saving > 0 %}${{ "{:,.0f}".format(view.saving) }}{% else %}No saving yet{% endif %}</div>
+							<p class="why">{% if view.saving > 0 %}{{ view.best_buy.supplier }} at {{ money(view.best_buy.price) }} each. The middle price is {{ money(view.middle_price) }}.{% elif view.next %}More offers open from {{ view.next["from"] }} units.{% endif %}</p>
+						</div>
+						{% for id, title, offer in [("pick-cheapest", "Cheapest", view.cheapest), ("pick-rated", "Best rated", view.best_rated)] %}
+						<div class="choice" id="{{ id }}">
+							{{ mark("pick") }}
+							<small>{{ title }}</small>
+							<b>{{ offer.supplier }}</b>
+							<div class="v">{{ money(offer.price) }}</div>
+							<div class="d">Rated {{ "%.1f"|format(offer.rating) }}, {{ units(offer.moq) }} minimum</div>
+						</div>
+						{% endfor %}
+					</div>
+					<div class="sheet">
+						<div class="sheet-head"><h2 id="offers-title">All offers</h2> <span>cheapest first, then the ones needing more units</span></div>
+						<table aria-labelledby="offers-title">
+							<thead><tr><th>Supplier</th><th class="n">Price each</th><th class="n">Minimum order</th><th>Rating</th></tr></thead>
+							<tbody id="rows">
+								{% for offer, kind in view.rows %}
+								<tr data-offer="{{ offer.id }}" class="{{ kind }}">
+									<td><div class="who">{{ mark(kind) }}<span><b>{{ offer.supplier }}</b><small>{{ offer.country }}, <span>{{ offer.model }}</span></small><span class="visually-hidden meaning">{{ meaning[kind] }}</span></span></div></td>
+									<td class="n price">{{ money(offer.price) }}</td>
+									<td class="n minimum">{{ units(offer.moq) }}</td>
+									<td><span class="rated"><i style="--w:{{ offer.rating * 20 }}%"></i>{{ "%.1f"|format(offer.rating) }}</span></td>
+								</tr>
+								{% endfor %}
+							</tbody>
+						</table>
+					</div>
+				</div>
+				<div class="side">
+					<div class="box">
+						<h3>Price against rating</h3>
+						<svg class="plot" viewBox="0 0 256 220" role="img" aria-label="Each offer by price and rating, with the middle rating as a dashed line">
+							{% for r in (3, 4, 5) %}<line class="grid" x1="30" x2="250" y1="{{ plot_y(r) }}" y2="{{ plot_y(r) }}"/><text x="20" y="{{ plot_y(r - 0.047) }}" text-anchor="end">{{ r }}</text>{% endfor %}
+							<text x="30" y="212" text-anchor="middle">$0</text><text x="138" y="212" text-anchor="middle">$100</text><text x="256" y="212" text-anchor="end">$200</text>
+							<line id="mid" x1="30" x2="250" y1="{{ plot_y(view.middle_rating) }}" y2="{{ plot_y(view.middle_rating) }}"/>
+							{% for id, kind in view.tiles %}<circle data-offer="{{ id }}" class="{{ kind }}" cx="{{ plot_x(demo.offers[id].price) }}" cy="{{ plot_y(demo.offers[id].rating) }}" r="5"/>{% endfor %}
+						</svg>
+						<p>The red dot is your best buy: the cheapest offer rated on or above the dashed line.</p>
+					</div>
+					<a class="box ask-link" href="/explore?dataset=example">
+						<h3>Ask in plain English{{ chevron() }}</h3>
+						<span class="q">Under $120, rated 4 or more?</span>
+						<span class="chips"><span>price &lt; 120</span><span>rating ≥ 4</span><span>cheapest first</span></span>
+					</a>
+					<div class="box legend">
+						<h3>Read the squares</h3>
+						{% for kind, text in meaning.items() %}<div class="{{ kind }}" data-kind="{{ kind }}">{{ mark(kind) }}{{ text }}</div>{% endfor %}
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	{% endif %}
 </section>
 
-<section>
-	<h2>How it works</h2>
-	<ol class="steps">
-		<li class="card">
-			<h3>1. Your keywords</h3>
-			<p>Type what you source and add your free ScrapingBee key. <span class="mono">A few seconds.</span></p>
-		</li>
-		<li class="card">
-			<h3>2. We collect the offers</h3>
-			<ul class="plain">
-				{% for m in modes %}
-				<li><strong>{{ m.label }}</strong>: <span class="num">{{ m.duration }} / page · {{ m.credits }} credits</span>, about {{ m.products }} products</li>
-				{% endfor %}
-			</ul>
-			<p class="note">Durations are estimates measured on real searches; they vary with the marketplace.</p>
-		</li>
-		<li class="card">
-			<h3>3. You compare</h3>
-			<p>Sort, filter and chart the results. <span class="mono">Instant.</span></p>
-		</li>
-	</ol>
+<section class="wide promise">
+	<h2>Open it before every bulk order.</h2>
+	<p>Type a product, set your quantity, see who sells it for less.</p>
 </section>
 
-<section>
-	<h2>What we collect</h2>
-	<ul class="fields">
-		<li>Minimum and maximum price</li>
-		<li>Minimum order quantity</li>
-		<li>Units sold</li>
-		<li>Review score and number of reviews</li>
-		<li>Supplier country</li>
-		<li>Years as a supplier</li>
-		<li>Verified supplier badge</li>
-		<li>Certifications <em>(example dataset only)</em></li>
-		<li>Product rating <em>(example dataset only)</em></li>
-		<li>Shipping rating <em>(example dataset only)</em></li>
-		<li>Supplier service rating <em>(example dataset only)</em></li>
-	</ul>
-</section>
-
-{% if charts %}
-<section>
-	<h2>Charts you get</h2>
-	<p class="note">Built from the example dataset. Click one to open the full example.</p>
-	<div class="chart-grid">
-		{% for c in charts %}
-		<a class="card chart-card" href="/explore?dataset=example">
-			<h3>{{ c.caption }}</h3>
-			{% with chart = c %}{% include "_chart.html" %}{% endwith %}
-		</a>
-		{% endfor %}
+<section class="wide feature">
+	<div class="feature-head">
+		<h2>Search live. <span class="soft">Watch every page arrive.</span></h2>
+		<p>Type the product and choose how many pages to read. You see the cost before anything starts, and the offers show up page by page while you wait.</p>
+	</div>
+	<div class="panel live">
+		<div>
+			<div class="entries">
+				<div class="entry"><small>Product</small>phone case</div>
+				<div class="entry"><small>Pages</small>{{ search.pages }}</div>
+			</div>
+			<div class="estimate">
+				<div><b>{{ search.credits }}</b>credits, at {{ search.credits_per_page }} a page</div>
+				<div><b>≈ {{ search.offers }}</b>offers</div>
+				<div><b>≈ {{ search.duration }}</b>in total</div>
+			</div>
+		</div>
+		<div class="pages">
+			{% for n in range(1, search.pages) %}
+			<div class="page"><span class="dot">{{ tick_icon() }}</span><span>Page {{ n }}: {{ search.offers_per_page }} offers</span><span class="t">In your list</span></div>
+			{% endfor %}
+			<div class="page"><span class="dot">{{ search.pages }}</span><span>Reading page {{ search.pages }}<span class="bar"><i></i></span></span><span class="t">≈ {{ search.seconds_per_page }} s</span></div>
+		</div>
 	</div>
 </section>
-{% endif %}
+
+<section class="wide feature">
+	<div class="feature-head">
+		<h2>Ask in plain English. <span class="soft">Get a table, not a guess.</span></h2>
+		<p>Your question becomes a small, visible set of filters, run on your data with no generated code. You can always see exactly what was asked of the table.</p>
+	</div>
+	<div class="panel answer">
+		<div>
+			<div class="bubble"><small>Your question</small>Which phone cases cost under $120 and are rated 4 or more?</div>
+			<div class="bubble"><small>What the site understood</small><div class="chips"><span>product contains phone case</span><span>price &lt; 120</span><span>rating ≥ 4</span><span>cheapest first</span><span>limit 10</span></div></div>
+		</div>
+		<div class="sheet">
+			<div class="sheet-head"><h3>2 offers match</h3> <span>out of 8</span></div>
+			<table>
+				<thead><tr><th>Supplier</th><th class="n">Price</th><th class="n">Rating</th><th class="n">Min. order</th></tr></thead>
+				<tbody>
+					<tr><td>Supplier 04</td><td class="n">$72.01</td><td class="n">4.2</td><td class="n">100</td></tr>
+					<tr><td>Supplier 04</td><td class="n">$111.38</td><td class="n">4.0</td><td class="n">20</td></tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+</section>
+
+<section class="wide feature">
+	<div class="feature-head">
+		<h2>Know what’s missing. <span class="soft">Nothing is made up.</span></h2>
+		<p>A live search does not fill every field. The site says what is there, what is partly empty, and what a live search cannot see, instead of showing a zero.</p>
+	</div>
+	<div class="panel known">
+		<div class="full">
+			<h3>In every live search</h3>
+			<p>Read from the public results page.</p>
+			<ul><li>Lowest and highest price</li><li>Minimum order</li><li>Units sold</li><li>Supplier country</li><li>Years as a supplier</li><li>Verified badge</li></ul>
+		</div>
+		<div>
+			<h3>Sometimes empty</h3>
+			<p>New products have no reviews yet. They stay in the list, marked as unrated.</p>
+			<ul><li>Review score</li><li>Number of reviews</li></ul>
+		</div>
+		<div class="absent">
+			<h3>In the example only</h3>
+			<p>The results page does not show these.</p>
+			<ul><li>Certifications</li><li>Product rating</li><li>Shipping rating</li><li>Supplier service rating</li></ul>
+		</div>
+	</div>
+</section>
+
+<section class="closing">
+	<h2>Next bulk order? <span class="soft">Start here.</span></h2>
+	<p class="sub">Start with the free example, then run your own search when you are ready.</p>
+	<a class="cta" href="/explore?dataset=example">Try it on the example{{ chevron() }}</a>
+</section>
 {% endblock %}
