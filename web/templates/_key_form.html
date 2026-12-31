@@ -1,11 +1,11 @@
 <form class="key-form" method="post" action="/key" hx-post="/key" hx-target="#credits-pill" hx-swap="outerHTML">
 	<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 	<input type="hidden" name="slot" value="{{ slot or 'key-form-slot' }}">
-	<label for="api_key">Your ScrapingBee key</label>
+	<label for="api_key-{{ slot or 'key-form-slot' }}">Your ScrapingBee key</label>
 	<p class="key-note">Kept in server memory for your visit only, never written to disk.</p>
 	{% if masked %}<p class="key-current">Current key: <span class="num">{{ masked }}</span></p>{% endif %}
 	{% if error %}<p class="key-error" role="alert">{{ error }}</p>{% endif %}
-	<input id="api_key" name="api_key" type="password" autocomplete="off" spellcheck="false" required placeholder="Paste your key">
+	<input id="api_key-{{ slot or 'key-form-slot' }}" name="api_key" type="password" autocomplete="off" spellcheck="false" required placeholder="Paste your key">
 	<button type="submit" data-feature="key" data-step="added">Save key</button>
 	{% if masked %}<button type="button" hx-post="/key/clear" hx-target="#credits-pill" hx-swap="outerHTML">Remove key</button>{% endif %}
 	<button type="button" hx-on:click="this.closest('form').parentElement.replaceChildren()">Close</button>

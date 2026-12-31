@@ -28,7 +28,7 @@
 </form>
 
 {# Outside the form: the key form it can open is a form of its own. Refreshed when the key changes. #}
-<div id="search-submit" class="search-submit" hx-get="/search" hx-select="#search-submit" hx-trigger="credits-changed from:body" hx-swap="outerHTML">
+<div id="search-submit" class="search-submit" hx-get="/search" hx-select="#search-submit" hx-disinherit="hx-select" hx-trigger="credits-changed from:body" hx-swap="outerHTML">
 	{% if not has_key %}
 	<div class="callout">
 		Searching uses your own free ScrapingBee key.

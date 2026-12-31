@@ -87,3 +87,16 @@ def test_csrf_non_ascii_token_is_403_not_500(client):
 def test_key_form_can_be_closed(client):
 	form = client.get("/key").text
 	assert ">Close</button>" in form and "replaceChildren()" in form
+
+
+def test_search_page_key_form_is_not_filtered_out(client):
+	"""htmx children inherit hx-select, which would drop the key form opened in the callout."""
+	html = client.get("/search").text
+	tag = html.split('<div id="search-submit"', 1)[1].split(">", 1)[0]
+	assert 'hx-select="#search-submit"' in tag and 'hx-disinherit="hx-select"' in tag
+
+
+def test_two_open_key_forms_do_not_share_an_id(client):
+	for slot in ("key-form-slot", "search-key-slot"):
+		form = client.get(f"/key?slot={slot}").text
+		assert f'for="api_key-{slot}"' in form and f'id="api_key-{slot}"' in form
