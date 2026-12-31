@@ -2,10 +2,10 @@
 .adm {
 	--adm-faint: #94a3b8;
 	--adm-row: #f1f5f9;
-	--adm-wash: #f0fdfa;
+	--adm-wash: #e6ebf8;
 	--adm-red: #b91c1c;
 	--adm-amber: #b45309;
-	--adm-slate: #64748b;
+	--adm-slate: #485370;
 	font-size: 15px;
 	background: #fff;
 }
@@ -98,7 +98,7 @@
 .adm-reading-label { color: var(--text-secondary); font-size: 0.8125rem; }
 .adm-reading-value { font-size: 1.6rem; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; margin-top: 0.1rem; }
 .adm-reading-meta { display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.78rem; color: var(--text-secondary); min-height: 1.2em; }
-.adm-change { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm-change { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .adm-change-up { color: var(--accent); }
 .adm-change-down { color: var(--adm-red); }
 .adm-note-bad, .adm-bad { color: var(--adm-red); }
@@ -138,7 +138,7 @@
 .adm-features-layout { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
 .adm-features tbody tr[aria-current="true"] { background: var(--adm-wash); }
 .adm-features tbody tr[aria-current="true"] a { font-weight: 600; }
-.adm-features a { color: var(--accent); text-decoration: underline; text-decoration-color: #99d5cf; text-underline-offset: 3px; }
+.adm-features a { color: var(--accent); text-decoration: underline; text-decoration-color: #a9b6dc; text-underline-offset: 3px; }
 .adm-features a:hover { text-decoration-color: currentColor; }
 .adm-foot { color: var(--text-secondary); font-size: 0.78rem; margin: 0.75rem 0 0; max-width: 75ch; }
 .adm-funnel-panel h2 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.15rem; }
@@ -147,7 +147,7 @@
 .adm-funnel li { display: flex; flex-direction: column; gap: 0.2rem; }
 .adm-funnel-step { color: var(--text-secondary); font-size: 0.75rem; padding: 0.2rem 0 0.15rem 0.6rem; border-left: 2px solid var(--adm-row); margin-left: 0.6rem; }
 .adm-funnel-bar { position: relative; display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.6rem; border-radius: var(--radius); background: var(--adm-row); font-size: 0.875rem; overflow: hidden; }
-.adm-funnel-bar i { position: absolute; inset: 0 auto 0 0; background: #ccfbf1; border-radius: var(--radius); }
+.adm-funnel-bar i { position: absolute; inset: 0 auto 0 0; background: #e6ebf8; border-radius: var(--radius); }
 .adm-funnel-label, .adm-funnel-bar .adm-funnel-count { position: relative; }
 .adm-funnel-label { overflow-wrap: anywhere; }
 .adm-funnel-note { font-size: 0.8125rem; margin: 0.75rem 0 0; }
@@ -165,7 +165,7 @@
 .adm-section { margin-bottom: 2rem; }
 .adm .adm-wrap { white-space: normal; min-width: 16rem; overflow-wrap: anywhere; }
 .adm-wrap small { display: block; color: var(--text-secondary); font-size: 0.78rem; }
-.adm-target { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-secondary); }
+.adm-target { font-size: 0.8rem; color: var(--text-secondary); }
 .adm-groups .adm-sev, .adm-journal .adm-sev { display: inline-block; vertical-align: middle; }
 .adm-resolved { color: var(--text-secondary); font-size: 0.8125rem; }
 .adm-groups .adm-open { margin-left: 0; }

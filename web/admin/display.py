@@ -12,7 +12,7 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 
 PERIOD_LABELS = {"24h": "24 hours", "7d": "7 days", "30d": "30 days", "90d": "90 days"}
 
-SEVERITY_COLORS = {"error": "#b91c1c", "warning": "#b45309", "info": "#64748b"}
+SEVERITY_COLORS = {"error": "#b91c1c", "warning": "#b45309", "info": "#485370"}
 SEVERITY_RANK = {"error": 0, "warning": 1, "info": 2}
 
 KIND_LABELS = {
@@ -74,7 +74,7 @@ REFERRER_LABELS = {
 	"other": "Other sites",
 }
 
-_ACCENT = "#0f766e"
+_ACCENT = "#15296b"
 _AXIS = "#94a3b8"
 _GRID_LINE = "#eef2f6"
 
@@ -319,14 +319,14 @@ def visits_chart_option(series: list[tuple[Any, int]], timeline: list[dict]) -> 
 			"type": "category",
 			"boundaryGap": False,
 			"data": axis_labels(buckets),
-			"axisLine": {"lineStyle": {"color": "#e2e8f0"}},
+			"axisLine": {"lineStyle": {"color": "#d3dae8"}},
 			"axisTick": {"show": False},
-			"axisLabel": {"color": "#64748b", "alignMinLabel": "left", "alignMaxLabel": "right"},
+			"axisLabel": {"color": "#485370", "alignMinLabel": "left", "alignMaxLabel": "right"},
 		},
 		"yAxis": {
 			"type": "value",
 			"minInterval": 1,
-			"axisLabel": {"color": _AXIS, "fontFamily": "IBM Plex Mono"},
+			"axisLabel": {"color": _AXIS, "fontFamily": "Inter"},
 			"splitLine": {"lineStyle": {"color": _GRID_LINE}},
 		},
 		"series": [
@@ -339,7 +339,7 @@ def visits_chart_option(series: list[tuple[Any, int]], timeline: list[dict]) -> 
 				"symbolSize": 6,
 				"lineStyle": {"width": 2.5, "color": _ACCENT},
 				"itemStyle": {"color": _ACCENT},
-				"areaStyle": {"color": "#f0fdfa"},
+				"areaStyle": {"color": "#e6ebf8"},
 				"markLine": {"symbol": ["none", "none"], "silent": True, "data": incident_marks(buckets, timeline)},
 			}
 		],
@@ -361,14 +361,14 @@ def durations_chart_option(rows: list[tuple[str, int]]) -> dict:
 		"xAxis": {
 			"type": "category",
 			"data": [label for label, _count in rows],
-			"axisLine": {"lineStyle": {"color": "#e2e8f0"}},
+			"axisLine": {"lineStyle": {"color": "#d3dae8"}},
 			"axisTick": {"show": False},
-			"axisLabel": {"color": "#64748b", "interval": 0, "fontSize": 11},
+			"axisLabel": {"color": "#485370", "interval": 0, "fontSize": 11},
 		},
 		"yAxis": {
 			"type": "value",
 			"minInterval": 1,
-			"axisLabel": {"color": _AXIS, "fontFamily": "IBM Plex Mono"},
+			"axisLabel": {"color": _AXIS, "fontFamily": "Inter"},
 			"splitLine": {"lineStyle": {"color": _GRID_LINE}},
 		},
 		"series": [
@@ -377,8 +377,8 @@ def durations_chart_option(rows: list[tuple[str, int]]) -> dict:
 				"type": "bar",
 				"data": [count for _label, count in rows],
 				"barMaxWidth": 44,
-				"itemStyle": {"color": "#14b8a6", "borderRadius": [3, 3, 0, 0]},
-				"label": {"show": True, "position": "top", "color": "#0f172a", "fontFamily": "IBM Plex Mono"},
+				"itemStyle": {"color": "#4a66b8", "borderRadius": [3, 3, 0, 0]},
+				"label": {"show": True, "position": "top", "color": "#0d1836", "fontFamily": "Inter"},
 			}
 		],
 	}

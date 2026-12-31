@@ -1,3 +1,4 @@
+{% from "_marks.html" import logo %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,33 +7,39 @@
 	<meta name="csrf-token" content="{{ csrf_token }}">
 	<title>{% block title %}PickMySupplier{% endblock %}</title>
 	{% block head %}{% endblock %}
+	<link rel="icon" type="image/svg+xml" href="{{ static_url('favicon.svg') }}">
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Inter:opsz,wght@14..32,400..700&display=swap">
 	<link rel="stylesheet" href="{{ static_url('css/site.css') }}">
+	{% block styles %}{% endblock %}
 	<script src="{{ static_url('vendor/htmx-2.0.4.min.js') }}" defer></script>
-	<script src="{{ static_url('vendor/echarts-5.6.0.min.js') }}" defer></script>
+	{% block vendor %}<script src="{{ static_url('vendor/echarts-5.6.0.min.js') }}" defer></script>{% endblock %}
 	{% if not no_tracking %}<script src="{{ static_url('js/track.js') }}" defer></script>{% endif %}
 	<script src="{{ static_url('js/count_switch.js') }}" defer></script>
 	{% block scripts %}{% endblock %}
 </head>
-<body hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>
+<body class="{% block body_class %}{% endblock %}" hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>
 	<header class="site-header">
-		<nav class="container nav" aria-label="Main">
-			<a class="brand" href="/">PickMySupplier</a>
+		<nav class="wide nav" aria-label="Main">
+			<a class="brand" href="/">{{ logo() }}PickMySupplier</a>
 			<ul class="nav-links">
 				<li><a href="/explore"{% if nav_active == "explore" %} aria-current="page"{% endif %}>Explore</a></li>
 				<li><a href="/search"{% if nav_active == "search" %} aria-current="page"{% endif %}>Search</a></li>
 				<li><a href="/help"{% if nav_active == "help" %} aria-current="page"{% endif %}>Help</a></li>
 			</ul>
 			<div class="nav-credits">{% block credits %}<span hx-get="/credits" hx-trigger="load, credits-changed from:body" hx-swap="innerHTML"></span>{% endblock %}</div>
+			{% if nav_active != "search" %}<a class="nav-cta" href="/search">Start a search</a>{% endif %}
 		</nav>
 	</header>
-	<main class="container">
+	<main class="{% block main_class %}container{% endblock %}">
 		{% block content %}{% endblock %}
 	</main>
 	<footer class="site-footer">
-		<div class="container">Portfolio project — not affiliated with any marketplace.</div>
+		<div class="wide">
+			<span>Portfolio project, not affiliated with any marketplace.</span>
+			<span>Example offers are made up. Live searches show real ones.</span>
+		</div>
 	</footer>
 </body>
 </html>

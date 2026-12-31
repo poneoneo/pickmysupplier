@@ -2,9 +2,10 @@
 
 import copy
 
-LIGHT_SERIES_COLORS = ["#0f766e", "#14b8a6", "#0f172a", "#64748b"]
-_TEXT_COLOR = "#0f172a"
-_MAP_RANGE = ["#e2e8f0", "#0f766e"]
+LIGHT_SERIES_COLORS = ["#15296b", "#4a66b8", "#0d1836", "#485370"]
+_TEXT_COLOR = "#0d1836"
+_FONT = "Inter, sans-serif"
+_MAP_RANGE = ["#d3dae8", "#15296b"]
 
 
 def light_option(option: dict) -> dict:
@@ -18,7 +19,10 @@ def light_option(option: dict) -> dict:
 	out = copy.deepcopy(option)
 	out["color"] = list(LIGHT_SERIES_COLORS)
 	out["backgroundColor"] = "transparent"
-	out.setdefault("textStyle", {})["color"] = _TEXT_COLOR
+	out.setdefault("textStyle", {}).update(color=_TEXT_COLOR, fontFamily=_FONT)
+	for series in out.get("series") or []:
+		if "color" in series.get("label", {}):
+			series["label"]["color"] = _TEXT_COLOR
 	visual_map = out.get("visualMap")
 	if isinstance(visual_map, dict):
 		visual_map.setdefault("inRange", {})["color"] = list(_MAP_RANGE)
