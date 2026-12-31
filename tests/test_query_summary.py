@@ -8,7 +8,7 @@ from sourcing_intel_cli.query_summary import describe_query_spec
 
 DF = pd.DataFrame({
 	"min_price": [72.01, 161.45], "review_score": [4.2, 4.1], "country_name": ["italie", "chine"],
-	"trade_product": [1, 0], "minimum_to_order": [5.0, 1200.0], "supplier_name": ["a", "b"],
+	"trade_product": [1, 0], "minimum_to_order": [5.0, 1200.0], "supplier_name": ["a", "b"], "verification_mode": ["verified", "unverified"],
 })
 
 
@@ -56,6 +56,7 @@ def test_keep_means_nothing_without_a_sort():
 
 
 @pytest.mark.parametrize(("args", "text"), [
+	(("verification_mode", "==", "verified"), "verification status is verified"),
 	(("trade_product", "==", 1), "Trade Assurance is yes"),
 	(("trade_product", "==", False), "Trade Assurance is no"),
 	(("country_name", "!=", "chine"), "country is not China"),

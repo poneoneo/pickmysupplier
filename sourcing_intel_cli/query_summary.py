@@ -19,6 +19,7 @@ _LABELS = {
 	"minimum_to_order": "minimum order",
 	"ordered_or_sold": "units sold",
 	"country_name": "country",
+	"verification_mode": "verification status",
 	"supplier_name": "supplier",
 	"product_name": "product",
 	"short_name": "product",
