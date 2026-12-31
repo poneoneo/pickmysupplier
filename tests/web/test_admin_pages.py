@@ -108,8 +108,8 @@ def _fill(store: AnalyticsStore) -> None:
 		)
 	for at, kind, severity, target, message in [
 		(NOW - 3600, "nl_failed", "error", "nl_question", "A question failed (TimeoutError)"),
-		(NOW - 2 * DAY, "search_blocked", "warning", "search_api", "The marketplace blocked a live search"),
-		(NOW - 2 * DAY + 60, "search_blocked", "warning", "search_api", "The marketplace blocked a live search"),
+		(NOW - 2 * DAY, "search_blocked", "warning", "html", "The marketplace blocked a live search"),
+		(NOW - 2 * DAY + 60, "search_blocked", "warning", "html", "The marketplace blocked a live search"),
 	]:
 		conn.execute(
 			"INSERT INTO incidents (at, kind, severity, target, message, fingerprint) VALUES (?,?,?,?,?,?)",
@@ -519,15 +519,14 @@ def test_funnel_failures_are_shown_apart_from_the_steps(admin, store):
 	_funnel_fill(
 		store,
 		"search",
-		[("opened", 5), ("estimated", 4), ("started", 4), ("first_page", 3), ("done", 2), ("blocked", 1), ("retried", 1)],
+		[("opened", 5), ("estimated", 4), ("started", 4), ("first_page", 3), ("done", 2), ("blocked", 1)],
 	)
 	fragment = admin.get("/admin/features/funnel?feature=search&period=7d").text
 	steps = re.search(r'<ol class="adm-funnel">.*?</ol>', fragment, re.S).group(0)
-	assert "Blocked" not in steps and "Retried" not in steps
+	assert "Blocked" not in steps
 	failures = re.search(r'<ul class="adm-failures">.*?</ul>', fragment, re.S).group(0)
 	assert "Blocked by the marketplace" in failures
-	assert "Retried in the other mode" in failures
-	assert re.findall(r'class="num adm-funnel-count">(\d+)<', failures) == ["1", "1"]
+	assert re.findall(r'class="num adm-funnel-count">(\d+)<', failures) == ["1"]
 	assert "Failures" in fragment and "not drop-off" in fragment
 
 
@@ -566,8 +565,8 @@ def _incidents_fill(store: AnalyticsStore) -> None:
 	conn = store.connect()
 	for at, kind, severity, target, message in [
 		(NOW - 3600, "nl_failed", "error", "nl_question", "A question failed (TimeoutError)"),
-		(NOW - 2 * DAY, "search_blocked", "warning", "search_api", "The marketplace blocked a live search"),
-		(NOW - 2 * DAY + 60, "search_blocked", "warning", "search_api", "The marketplace blocked a live search"),
+		(NOW - 2 * DAY, "search_blocked", "warning", "html", "The marketplace blocked a live search"),
+		(NOW - 2 * DAY + 60, "search_blocked", "warning", "html", "The marketplace blocked a live search"),
 		(NOW - 3 * DAY, "rate_limited", "info", "/nl", "Question limit reached"),
 	]:
 		conn.execute(
@@ -761,9 +760,9 @@ def test_funnel_rates_stay_at_or_below_100_percent_with_non_nested_steps(admin, 
 
 
 def test_funnel_side_heading_and_live_region(admin, store):
-	_funnel_fill(store, "search", [("opened", 3), ("blocked", 1), ("retried", 1)])
+	_funnel_fill(store, "search", [("opened", 3), ("blocked", 1)])
 	html = admin.get("/admin/features?period=7d&feature=search").text
-	assert "Failures and retries" in html
+	assert ">Failures<" in html
 	panel_tag = re.search(r'<section[^>]*id="funnel-panel"[^>]*>', html).group(0)
 	assert "aria-live" not in panel_tag, "the whole funnel is not read out on every swap"
 	status = re.search(r'<p[^>]*id="funnel-status"[^>]*>(.*?)</p>', html, re.S)

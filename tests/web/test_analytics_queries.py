@@ -159,12 +159,10 @@ def test_failures_excluded_from_funnel(conn):
 	for step in ("opened", "started", "blocked"):
 		add_step(conn, 1, "search", step, NOW - 100)
 	add_step(conn, 2, "search", "blocked", NOW - 100)
-	add_step(conn, 2, "search", "retried", NOW - 90)
 	names = [s for s, _ in queries.funnel(conn, "7d", NOW, "search")]
 	assert "blocked" not in names
-	assert "retried" not in names
 	assert names[-1] == "done"
-	assert queries.funnel_failures(conn, "7d", NOW, "search") == [("blocked", 2), ("retried", 1)]
+	assert queries.funnel_failures(conn, "7d", NOW, "search") == [("blocked", 2)]
 	assert queries.funnel_failures(conn, "7d", NOW, "key") == [("refused", 0)]
 	assert queries.funnel_failures(conn, "7d", NOW, "help") == []
 
@@ -229,15 +227,15 @@ def test_missing_tables_give_empty_results():
 
 
 def test_incident_groups_open_info_and_sorting(conn):
-	add_incident(conn, NOW - 2 * DAY, "search_failed", "error", "search_api")
-	add_incident(conn, NOW - 3 * DAY, "search_failed", "error", "search_api")
+	add_incident(conn, NOW - 2 * DAY, "search_failed", "error", "html")
+	add_incident(conn, NOW - 3 * DAY, "search_failed", "error", "html")
 	add_incident(conn, NOW - 3600, "nl_failed", "error", "nl_question")
 	add_incident(conn, NOW - 5 * DAY, "key_refused", "warning", "credits")
 	add_incident(conn, NOW - 100, "app_started", "info", "app")
 	groups = queries.incident_groups(conn, "7d", NOW)
 	assert [g["fingerprint"] for g in groups] == [
 		"nl_failed:nl_question",
-		"search_failed:search_api",
+		"search_failed:html",
 		"key_refused:credits",
 	]
 	assert [g["open"] for g in groups] == [True, False, False]
@@ -332,9 +330,9 @@ def test_blocked_search_is_a_failure_not_an_abandon(conn):
 	assert _row(conn, "search")["abandon_rate"] == pytest.approx(1 / 4)
 
 
-def test_searches_started_includes_retries_and_blocked_is_subset(conn):
+def test_searches_started_and_blocked_is_subset(conn):
 	add_visit(conn, 1, NOW - 3600)
-	for step in ("started", "blocked", "retried", "blocked"):
+	for step in ("started", "blocked", "started", "blocked"):
 		add_step(conn, 1, "search", step, NOW - 100)
 	result = queries.overview(conn, "7d", NOW)
 	assert result["searches_started"] == 2
@@ -393,7 +391,7 @@ def test_overview_previous_period_figures(conn):
 	add_visit(conn, 2, NOW - 9 * DAY, visible_ms=4000)
 	add_visit(conn, 3, NOW - 9 * DAY, visible_ms=8000)
 	add_step(conn, 1, "search", "started", NOW - DAY)
-	for step in ("started", "blocked", "retried"):
+	for step in ("started", "blocked", "started"):
 		add_step(conn, 2, "search", step, NOW - 9 * DAY)
 	for step in ("asked", "asked", "answered"):
 		add_step(conn, 3, "nl_question", step, NOW - 9 * DAY)

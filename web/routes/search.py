@@ -1,4 +1,4 @@
-"""Search page: start a live scrape, watch its offers arrive, retry with the other mode.
+"""Search page: start a live scrape and watch its offers arrive.
 
 The scrape itself runs in :data:`job_manager`'s background threads. The page
 polls ``/search/jobs/{id}/progress`` every 2 s: each answer carries the job's
@@ -8,17 +8,15 @@ HTTP 286, which tells htmx to stop polling.
 """
 
 import math
-import threading
-from collections import OrderedDict
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 
 from sourcing_intel_cli.data_coverage import mark_missing_values
-from sourcing_intel_cli.datasets import dataset_label, slugify
+from sourcing_intel_cli.datasets import dataset_label
 from sourcing_intel_cli.explore_data import load_products_with_suppliers
-from sourcing_intel_cli.proxies_providers import DEFAULT_SCRAPE_MODE, SCRAPE_MODES, other_mode
+from sourcing_intel_cli.proxies_providers import DEFAULT_SCRAPE_MODE, SCRAPE_MODES
 from web.analytics.service import get_analytics, visit_id_of
 from web.datasets_web import EXAMPLE_KEY, list_datasets
 from web.jobs import MAX_PAGES, AlreadyRunning, Job, JobManager, ServerBusy
@@ -32,81 +30,21 @@ from web.sessions import require_csrf, session_id
 router = APIRouter()
 
 MAX_KEYWORDS = 200
-MAX_FAILED_SESSIONS = 10_000
 STOP_POLLING = 286
 
 PAGES_ERROR = f"Pages must be a whole number from 1 to {MAX_PAGES}."
 INTERRUPTED = "This search was interrupted (the server restarted). Any offers already collected are in Explore."
 FAILED = "The search failed. Try again in a moment."
-NOT_RETRYABLE = "Only a search the marketplace blocked can be retried in the other mode."
 BLOCKED_REASON = "the marketplace answered with a captcha instead of results."
 NO_PRODUCTS_REASON = "the pages came back, but no product could be read from them."
 TOO_MANY_SEARCHES = "Too many searches from your connection — try again later."
 
-# Started searches (new or retried) per client network: garbage keys must not
+# Started searches per client network: garbage keys must not
 # keep the server's few scrape slots busy.
 search_limiter = SlidingWindowLimiter(limit=20, window_seconds=3600)
 
-# Modes that failed (blocked or no products) per session, most recently used last.
-_failed_modes: OrderedDict[str, set[str]] = OrderedDict()
-_failed_lock = threading.Lock()
-
-
-def failed_modes(sid: str) -> set[str]:
-	"""Modes that failed for this visitor during their visit.
-
-	:param sid: session id
-	:type sid: str
-	:return: a copy of the set of failed ``SCRAPE_MODES`` keys
-	:rtype: set[str]
-	"""
-	with _failed_lock:
-		return set(_failed_modes.get(sid, ()))
-
-
-def _record_outcome(sid: str, mode: str, failed: bool) -> None:
-	"""Remember that a mode failed for this visitor (or forget it after a success).
-
-	The registry is bounded: past ``MAX_FAILED_SESSIONS`` visitors, the least
-	recently updated ones are forgotten.
-
-	:param sid: session id
-	:type sid: str
-	:param mode: ``SCRAPE_MODES`` key
-	:type mode: str
-	:param failed: True if the mode failed, False if it just worked
-	:type failed: bool
-	:return: None
-	:rtype: None
-	"""
-	with _failed_lock:
-		modes = _failed_modes.get(sid)
-		if failed:
-			if modes is None:
-				modes = _failed_modes[sid] = set()
-			modes.add(mode)
-			_failed_modes.move_to_end(sid)
-			while len(_failed_modes) > MAX_FAILED_SESSIONS:
-				_failed_modes.popitem(last=False)
-		elif modes is not None:
-			modes.discard(mode)
-
-
-def failed_mode_of(job: Job) -> str:
-	"""The mode a blocked / empty job failed in (the blocked mode the scraper reported, else the job's).
-
-	:param job: a job in state ``blocked`` or ``no_products``
-	:type job: Job
-	:return: ``SCRAPE_MODES`` key
-	:rtype: str
-	"""
-	if job.state == "blocked" and job.error_reason in SCRAPE_MODES:
-		return job.error_reason
-	return job.mode
-
-
 def record_job_outcome(job: Job) -> None:
-	"""Remember how a finished job went for its visitor (``JobManager``'s ``on_finish``).
+	"""Record how a finished job went (``JobManager``'s ``on_finish``).
 
 	Runs when the job ends, whether or not its page is still polling.
 
@@ -115,10 +53,6 @@ def record_job_outcome(job: Job) -> None:
 	:return: None
 	:rtype: None
 	"""
-	if job.state in ("blocked", "no_products"):
-		_record_outcome(job.session_id, failed_mode_of(job), failed=True)
-	elif job.state == "done":
-		_record_outcome(job.session_id, job.mode, failed=False)
 	_record_job_analytics(job)
 
 
@@ -142,7 +76,7 @@ def _record_job_analytics(job: Job) -> None:
 		analytics.server_step(job.visit_id, "search", "done")
 	elif job.state == "blocked":
 		analytics.server_step(job.visit_id, "search", "blocked")
-		analytics.incident("search_blocked", "warning", failed_mode_of(job), "The marketplace blocked a live search")
+		analytics.incident("search_blocked", "warning", job.mode, "The marketplace blocked a live search")
 	elif job.state == "failed":
 		analytics.incident("search_failed", "error", job.mode, "A live search failed")
 	elif job.state == "no_products":
@@ -203,40 +137,20 @@ def parse_pages(raw: str) -> tuple[int | None, str | None]:
 	return int(text), None
 
 
-def parse_mode(raw: str) -> tuple[str | None, str | None]:
-	"""Validate the scraping mode.
+def _mode_info() -> dict:
+	"""What a search costs and gets, for the form (one mode since 2026-12-31, see ``SCRAPE_MODES``).
 
-	:param raw: submitted value
-	:type raw: str
-	:return: ``(mode key, None)`` or ``(None, error message)``
-	:rtype: tuple[str | None, str | None]
+	:return: label, credits and products per page, what it gets and lacks
+	:rtype: dict
 	"""
-	if raw not in SCRAPE_MODES:
-		return None, "Choose a scraping mode."
-	return raw, None
-
-
-def _modes(sid: str) -> list[dict]:
-	"""The mode choices, with what each gains / lacks and whether it failed in this session.
-
-	:param sid: session id
-	:type sid: str
-	:return: one dict per mode, in ``SCRAPE_MODES`` order
-	:rtype: list[dict]
-	"""
-	failed = failed_modes(sid)
-	return [
-		{
-			"key": key,
-			"label": mode.label,
-			"credits": mode.credits_per_page,
-			"products": mode.products_per_page,
-			"gains": mode.gains,
-			"lacks": mode.lacks,
-			"failed": key in failed,
-		}
-		for key, mode in SCRAPE_MODES.items()
-	]
+	mode = SCRAPE_MODES[DEFAULT_SCRAPE_MODE]
+	return {
+		"label": mode.label,
+		"credits": mode.credits_per_page,
+		"products": mode.products_per_page,
+		"gains": mode.gains,
+		"lacks": mode.lacks,
+	}
 
 
 def _estimate(mode_key: str, pages: int, used: int | None = None, maximum: int | None = None) -> dict:
@@ -277,15 +191,13 @@ def _page_context(sid: str, form: dict | None = None) -> dict:
 	:return: template values
 	:rtype: dict
 	"""
-	form = {"keywords": "", "mode": DEFAULT_SCRAPE_MODE, "pages": "1", **(form or {})}
-	mode_key = form["mode"] if form["mode"] in SCRAPE_MODES else DEFAULT_SCRAPE_MODE
+	form = {"keywords": "", "pages": "1", **(form or {})}
 	pages, _ = parse_pages(str(form["pages"]))
 	return {
-		"modes": _modes(sid),
+		"mode": _mode_info(),
 		"form": form,
-		"checked_mode": mode_key,
 		"has_key": key_store.get(sid) is not None,
-		"estimate": _estimate(mode_key, pages or 1),
+		"estimate": _estimate(DEFAULT_SCRAPE_MODE, pages or 1),
 		"estimate_error": None,
 		"columns": [label for _, label in COLUMNS],
 		"errors": {},
@@ -308,13 +220,12 @@ def search_page(request: Request, sid: str = Depends(session_id)) -> HTMLRespons
 	if running is not None and running.state == "running":
 		# Rows are not rendered here: the first poll (shown=0) brings them all.
 		context.update(_status_context(running, rows=[], shown=0, seen=0, sid=sid), initial=True)
-		context["form"].update(keywords=running.keywords, mode=running.mode, pages=str(running.pages))
-		context["checked_mode"] = running.mode
+		context["form"].update(keywords=running.keywords, pages=str(running.pages))
 	return render(request, "search.html", nav_active="search", **context)
 
 
 @router.get("/search/estimate", response_class=HTMLResponse)
-def estimate(request: Request, mode: str = DEFAULT_SCRAPE_MODE, pages: str = "1", sid: str = Depends(session_id)) -> HTMLResponse:
+def estimate(request: Request, pages: str = "1", sid: str = Depends(session_id)) -> HTMLResponse:
 	"""Products, duration and credits of a search, and the credits used once it has run.
 
 	The balance comes from ScrapingBee through the credits route's limiter; it
@@ -322,8 +233,6 @@ def estimate(request: Request, mode: str = DEFAULT_SCRAPE_MODE, pages: str = "1"
 
 	:param request: current request
 	:type request: Request
-	:param mode: ``SCRAPE_MODES`` key (unknown: the default mode)
-	:type mode: str
 	:param pages: number of pages, as typed
 	:type pages: str
 	:param sid: session id
@@ -331,7 +240,6 @@ def estimate(request: Request, mode: str = DEFAULT_SCRAPE_MODE, pages: str = "1"
 	:return: estimate fragment
 	:rtype: HTMLResponse
 	"""
-	mode_key = mode if mode in SCRAPE_MODES else DEFAULT_SCRAPE_MODE
 	count, error = parse_pages(pages)
 	if error is not None:
 		return render(request, "_search_estimate.html", estimate=None, estimate_error=error)
@@ -341,7 +249,7 @@ def estimate(request: Request, mode: str = DEFAULT_SCRAPE_MODE, pages: str = "1"
 		state = balance_state(request, key)
 		if state["state"] == "ok":
 			used, maximum = state["used"], state["maximum"]
-	return render(request, "_search_estimate.html", estimate=_estimate(mode_key, count, used, maximum), estimate_error=None)
+	return render(request, "_search_estimate.html", estimate=_estimate(DEFAULT_SCRAPE_MODE, count, used, maximum), estimate_error=None)
 
 
 def _start_response(
@@ -352,15 +260,13 @@ def _start_response(
 	message: str | None = None,
 	job: Job | None = None,
 	interrupted: bool = False,
-	previous: dict | None = None,
 ) -> HTMLResponse:
-	"""Answer a start / retry request: the new job's progress block, or why it did not start.
+	"""Answer a start request: the new job's progress block, or why it did not start.
 
 	htmx requests get a fragment for ``#job-area`` (field errors swapped out of
-	band) when a job started or the retried one is gone; any other refusal
-	(field errors, no key, already running, busy, limit…) is retargeted to
-	``#search-message``, so the search already on screen (its live table, its
-	polling, its Retry form) is never wiped. Plain form posts get the whole
+	band) when a job started; any refusal (field errors, no key, already
+	running, busy, limit…) is retargeted to ``#search-message``, so the search
+	already on screen (its live table, its polling) is never wiped. Plain form posts get the whole
 	page, with the visitor's running search if there is one.
 
 	:param request: current request
@@ -377,14 +283,11 @@ def _start_response(
 	:type job: Job | None
 	:param interrupted: the message says the job is gone (adds a link to Explore)
 	:type interrupted: bool
-	:param previous: for a retry, the failed attempt's kept offers (``count``,
-		``mode_label``, ``url``), linked above the new table
-	:type previous: dict | None
 	:return: fragment or page
 	:rtype: HTMLResponse
 	"""
 	context = _page_context(sid, form)
-	context.update(errors=errors or {}, message=message, interrupted=interrupted, initial=True, previous=previous)
+	context.update(errors=errors or {}, message=message, interrupted=interrupted, initial=True)
 	if job is not None:
 		context.update(_status_context(job, rows=[], shown=0, seen=0, sid=sid))
 	refused = job is None and not interrupted
@@ -409,8 +312,6 @@ def _launch(
 	keywords: str,
 	mode: str,
 	pages: int,
-	dataset_suffix: str | None = None,
-	previous: dict | None = None,
 ) -> HTMLResponse:
 	"""Start a job with the visitor's key and answer with its progress block.
 
@@ -426,10 +327,6 @@ def _launch(
 	:type mode: str
 	:param pages: validated page count
 	:type pages: int
-	:param dataset_suffix: gives the search its own dataset (see ``JobManager.start``)
-	:type dataset_suffix: str | None
-	:param previous: kept offers of the attempt being retried (see ``_start_response``)
-	:type previous: dict | None
 	:return: fragment or page
 	:rtype: HTMLResponse
 	"""
@@ -441,9 +338,7 @@ def _launch(
 		get_analytics().incident("rate_limited", "info", request.url.path, "Search limit reached")
 		return _start_response(request, sid, form, message=TOO_MANY_SEARCHES)
 	try:
-		job = job_manager.start(
-			sid, keywords, mode, pages, key, dataset_suffix=dataset_suffix, visit_id=visit_id_of(request)
-		)
+		job = job_manager.start(sid, keywords, mode, pages, key, visit_id=visit_id_of(request))
 	except AlreadyRunning:
 		return _start_response(request, sid, form, message="A search is already running for you.")
 	except ServerBusy:
@@ -452,14 +347,13 @@ def _launch(
 		return _start_response(request, sid, form, message=FAILED)
 	# Only started searches count: a refused one (busy, already running) costs nothing.
 	search_limiter.record(client)
-	return _start_response(request, sid, form, job=job, previous=previous)
+	return _start_response(request, sid, form, job=job)
 
 
 @router.post("/search", response_class=HTMLResponse, dependencies=[Depends(require_csrf)])
 def start_search(
 	request: Request,
 	keywords: str = Form(""),
-	mode: str = Form(""),
 	pages: str = Form("1"),
 	sid: str = Depends(session_id),
 ) -> HTMLResponse:
@@ -469,8 +363,6 @@ def start_search(
 	:type request: Request
 	:param keywords: keywords as typed
 	:type keywords: str
-	:param mode: ``SCRAPE_MODES`` key
-	:type mode: str
 	:param pages: number of pages, as typed
 	:type pages: str
 	:param sid: session id
@@ -478,50 +370,13 @@ def start_search(
 	:return: progress block, or the form's errors (always 200)
 	:rtype: HTMLResponse
 	"""
-	form = {"keywords": keywords[: MAX_KEYWORDS + 50], "mode": mode, "pages": pages[:10]}
+	form = {"keywords": keywords[: MAX_KEYWORDS + 50], "pages": pages[:10]}
 	clean_keywords, keywords_error = parse_keywords(keywords)
-	clean_mode, mode_error = parse_mode(mode)
 	clean_pages, pages_error = parse_pages(pages)
-	errors = {k: v for k, v in {"keywords": keywords_error, "mode": mode_error, "pages": pages_error}.items() if v}
+	errors = {k: v for k, v in {"keywords": keywords_error, "pages": pages_error}.items() if v}
 	if errors:
 		return _start_response(request, sid, form, errors=errors)
-	return _launch(request, sid, form, clean_keywords, clean_mode, clean_pages)
-
-
-@router.post("/search/retry", response_class=HTMLResponse, dependencies=[Depends(require_csrf)])
-def retry_search(request: Request, job_id: str = Form("", max_length=64), sid: str = Depends(session_id)) -> HTMLResponse:
-	"""Run a blocked (or empty) search again, same keywords and pages, in the other mode.
-
-	The retry gets its own dataset (named after its mode), so the offers the
-	failed attempt already paid for stay in theirs. Only this session's
-	``blocked`` / ``no_products`` jobs can be retried, and only while the
-	other mode has not failed in this session too.
-
-	:param request: current request
-	:type request: Request
-	:param job_id: the failed job
-	:type job_id: str
-	:param sid: session id
-	:type sid: str
-	:return: the new job's progress block, or why it did not start (always 200)
-	:rtype: HTMLResponse
-	"""
-	job = job_manager.get(sid, job_id)
-	if job is None:
-		return _start_response(request, sid, {}, message=INTERRUPTED, interrupted=True)
-	form = {"keywords": job.keywords, "mode": job.mode, "pages": str(job.pages)}
-	if job.state not in ("blocked", "no_products"):
-		return _start_response(request, sid, form, message=NOT_RETRYABLE)
-	mode = other_mode(failed_mode_of(job))
-	if mode in failed_modes(sid):
-		message = f"{SCRAPE_MODES[mode].label} mode already failed in this session too. Try again later, or see the example."
-		return _start_response(request, sid, form, message=message)
-	form["mode"] = mode
-	previous = None
-	if job.pages_done >= 1:
-		previous = {"count": job.products, "mode_label": SCRAPE_MODES[job.mode].label, "url": _dataset_url(sid, job)}
-	suffix = slugify(SCRAPE_MODES[mode].label).lower()
-	return _launch(request, sid, form, job.keywords, mode, job.pages, dataset_suffix=suffix, previous=previous)
+	return _launch(request, sid, form, clean_keywords, DEFAULT_SCRAPE_MODE, clean_pages)
 
 
 def _dataset_url(sid: str, job: Job) -> str:
@@ -559,7 +414,6 @@ def _status_context(job: Job, rows: list[dict], shown: int, seen: int, sid: str)
 	total = shown + len(rows)
 	context: dict = {
 		"job": job,
-		"mode_label": mode.label,
 		"rows": rows,
 		"new_rows": len(rows),
 		"total_rows": total,
@@ -570,17 +424,11 @@ def _status_context(job: Job, rows: list[dict], shown: int, seen: int, sid: str)
 		"example_url": "/explore?" + urlencode({"dataset": EXAMPLE_KEY}),
 	}
 	if job.state in ("blocked", "no_products"):
-		failed_key = failed_mode_of(job)
-		failed = SCRAPE_MODES[failed_key]
-		other = SCRAPE_MODES[other_mode(failed_key)]
 		pages_billed = job.pages_done + 1
 		context.update(
-			failed_label=failed.label,
 			reason=BLOCKED_REASON if job.state == "blocked" else NO_PRODUCTS_REASON,
 			stopped_page=pages_billed,
-			spent=pages_billed * failed.credits_per_page,
-			other=other,
-			other_failed=other.key in failed_modes(sid),
+			spent=pages_billed * mode.credits_per_page,
 		)
 	elif job.state == "key_error":
 		context["key_message"] = QUOTA_MESSAGE if job.error_reason == "quota" else INVALID_MESSAGE

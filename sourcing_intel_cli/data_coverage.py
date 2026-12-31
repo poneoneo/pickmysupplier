@@ -1,9 +1,11 @@
 """What a dataset actually contains, so charts and suggestions stay honest.
 
 A live scrape doesn't fill every column the way the demo dataset does: the
-site's search API has no per-offer "verified" badge (stored as "unknown"),
-never exposes the five boolean flags (stored as False since 2026-08), and
-leaves some ratings blank (stored as 0.0). Read as real values, those would
+results page has no product/shipping/supplier-service ratings or
+certification names, a page without card HTML has no per-offer "verified"
+badge (stored as "unknown"), the five boolean flags are never exposed
+(stored as False since 2026-08), and some ratings are left blank (stored as
+0.0). Read as real values, those would
 skew the analysis — a blank rating counted as 0/5 drags every average down,
 and a chart of "Trade Assurance coverage" would show 0% everywhere.
 

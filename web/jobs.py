@@ -37,7 +37,7 @@ from typing import Literal
 
 from loguru import logger
 
-from sourcing_intel_cli.datasets import DATASET_SUFFIX_SEP, DB_PREFIX, safe_child, slugify
+from sourcing_intel_cli.datasets import DB_PREFIX, safe_child, slugify
 from sourcing_intel_cli.ingest import ingest_page
 from sourcing_intel_cli.proxies_providers import (
 	SCRAPE_MODES,
@@ -57,7 +57,6 @@ STAGING_PREFIX = ".staging_"
 """Prefix of a re-run's database and pages folder until its first product: never
 matches ``discover_databases``' ``sourcing_intel_*.sqlite``, so Explore never lists it."""
 _SESSION_ID = re.compile(r"[0-9a-f]{12}")
-_DATASET_SUFFIX = re.compile(r"[a-z0-9_]{1,16}")
 
 
 class AlreadyRunning(RuntimeError):
@@ -302,7 +301,6 @@ class JobManager:
 		mode: str,
 		pages: int,
 		api_key: str,
-		dataset_suffix: str | None = None,
 		visit_id: str | None = None,
 	) -> Job:
 		"""Register a scrape and run it in the background.
@@ -312,9 +310,7 @@ class JobManager:
 		until the first one with products is stored, which then replaces the
 		search's previous database and folder at once (later pages go straight
 		to the live ones). A run that stores no product leaves the previous
-		dataset untouched. A ``dataset_suffix`` gives the search its own folder and database
-		(``…_<slug>.<suffix>.sqlite``), so a retry leaves the first attempt's
-		offers alone.
+		dataset untouched.
 
 		:param session_id: visitor's session id (12 lowercase hex characters)
 		:type session_id: str
@@ -326,13 +322,11 @@ class JobManager:
 		:type pages: int
 		:param api_key: the visitor's ScrapingBee key, passed to the scraper only
 		:type api_key: str
-		:param dataset_suffix: optional suffix (``[a-z0-9_]{1,16}``) of the dataset name
-		:type dataset_suffix: str | None
 		:param visit_id: audience-measurement visit id of the starting request, if any
 		:type visit_id: str | None
 		:return: snapshot of the new, running job
 		:rtype: Job
-		:raises ValueError: malformed session id or dataset suffix, unknown mode,
+		:raises ValueError: malformed session id, unknown mode,
 			page count out of range, or empty key (an empty key would make the scraper fall
 			back to the owner's key)
 		:raises AlreadyRunning: if this session already has a running job
@@ -346,13 +340,9 @@ class JobManager:
 			raise ValueError(f"Pages must be between 1 and {MAX_PAGES}")
 		if not api_key or not api_key.strip():
 			raise ValueError("A ScrapingBee key is required")
-		if dataset_suffix is not None and (
-			not isinstance(dataset_suffix, str) or not _DATASET_SUFFIX.fullmatch(dataset_suffix)
-		):
-			raise ValueError("Malformed dataset suffix")
 
 		slug = slugify(keywords)
-		name = slug if dataset_suffix is None else f"{slug}{DATASET_SUFFIX_SEP}{dataset_suffix}"
+		name = slug
 		session_dir = self._root / session_id
 		pages_dir = safe_child(session_dir / "scraped_pages", name)
 		db_path = session_dir / "db" / f"{DB_PREFIX}_{name}.sqlite"

@@ -20,7 +20,7 @@ from rich.progress import Progress, SpinnerColumn
 
 from . import SCRAPINGBEE_API_KEY
 from .html_to_disk import write_to_disk
-from .proxies_utils import results_page_urls, urls_pusher
+from .proxies_utils import results_page_urls
 
 # Pinned to this ISO 3166-1 alpha-2 country for every request, so the target
 # site always resolves the same currency (USD) from our exit IP's
@@ -100,7 +100,7 @@ PageCallback = Callable[[int, str], None]
 class ScrapeMode:
 	"""One way of fetching search results, with its measured cost.
 
-	:param key: Identifier ("api" or "html").
+	:param key: Identifier (``"html"``).
 	:param label: Short name shown to visitors.
 	:param credits_per_page: ScrapingBee credits billed per page (measured).
 	:param products_per_page: Approximate products per page.
@@ -108,7 +108,7 @@ class ScrapeMode:
 		used for progress estimates (see each mode for its measurements).
 	:param url_builder: `(keywords, pages) -> Iterator[str]` of target URLs.
 	:param proxy_params: ScrapingBee parameters for this mode.
-	:param gains: What this mode provides that the other doesn't.
+	:param gains: What this mode provides.
 	:param lacks: What this mode can't provide.
 	"""
 
@@ -123,25 +123,11 @@ class ScrapeMode:
 	lacks: str = ""
 
 
-# Two routes to the same results, so a visitor can switch when the site
-# blocks one: on 2026-12-20 the search API started answering every request
-# (premium and stealth alike) with a captcha, while the HTML results page
-# still worked in stealth mode. Costs measured with real calls.
+# How a live search fetches results, with its measured cost. A dict so the
+# code stays mode-agnostic: on 2026-12-31 the site's internal search API mode
+# was removed (captcha-blocked since 2026-12-20, and calling a non-public
+# endpoint was the project's biggest terms-of-use risk), leaving one mode.
 SCRAPE_MODES: dict[str, ScrapeMode] = {
-	"api": ScrapeMode(
-		key="api",
-		label="Search API",
-		credits_per_page=10,
-		products_per_page=40,
-		# Not measured: since 2026-12-20 the search API answers with a captcha
-		# (after about 3.5 s on 2026-12-27), so no successful page could be timed.
-		seconds_per_page=15,
-		url_builder=urls_pusher,
-		# JSON, no JS to render. Premium because `country_code` needs it.
-		proxy_params={"render_js": "false", "premium_proxy": "true"},
-		gains="every rating (product, shipping, supplier service) and certification names",
-		lacks="no supplier 'verified' badge",
-	),
 	"html": ScrapeMode(
 		key="html",
 		label="Results page",
@@ -160,21 +146,8 @@ SCRAPE_MODES: dict[str, ScrapeMode] = {
 }
 
 
-# Pre-selected on the Scraper page: the mode that worked most recently.
-# 2026-12-26: the search API was captcha-blocked (even in stealth), the
-# results page still worked in stealth mode.
+# The only mode left (see `SCRAPE_MODES`).
 DEFAULT_SCRAPE_MODE = "html"
-
-
-def other_mode(mode: str) -> str:
-	"""The scrape mode to suggest when `mode` fails.
-
-	:param mode: A key of `SCRAPE_MODES`.
-	:type mode: str
-	:return: The other key.
-	:rtype: str
-	"""
-	return "html" if mode == "api" else "api"
 
 
 class TargetSiteBlockedError(RuntimeError):
@@ -187,12 +160,11 @@ class TargetSiteBlockedError(RuntimeError):
 
 	:param message: Human-readable description, for the logs.
 	:type message: str
-	:param mode: The `SCRAPE_MODES` key that was blocked, so the app can
-		suggest the other one.
+	:param mode: The `SCRAPE_MODES` key that was blocked.
 	:type mode: str
 	"""
 
-	def __init__(self, message: str, mode: str = "api"):
+	def __init__(self, message: str, mode: str = DEFAULT_SCRAPE_MODE):
 		super().__init__(message)
 		self.mode = mode
 
@@ -218,7 +190,7 @@ def is_blocked_page(html: str) -> bool:
 	return bool(_CAPTCHA_TITLE.search(html)) or _PUNISH_PATH in html
 
 
-def _fetch_via_scrapingbee(api_request, endpoint: str, api_key: str, url: str, mode: str = "api"):
+def _fetch_via_scrapingbee(api_request, endpoint: str, api_key: str, url: str, mode: str = DEFAULT_SCRAPE_MODE):
 	"""Fetch one page's HTML through the ScrapingBee REST API.
 
 	Isolated from `ScrapingBeeProxyProvider.sync_scraper`'s Playwright
@@ -292,7 +264,7 @@ def _collect_html_pages(
 	page_results: int,
 	progress,
 	task,
-	mode: str = "api",
+	mode: str = DEFAULT_SCRAPE_MODE,
 	on_page: PageCallback | None = None,
 ) -> list[str]:
 	"""Fetch every result page's HTML into a list local to this call.
@@ -370,7 +342,7 @@ class ScrapingBeeProxyProvider:
 		key_words: str,
 		page_results: int,
 		api_key: str | None = None,
-		mode: str = "api",
+		mode: str = DEFAULT_SCRAPE_MODE,
 		on_page: PageCallback | None = None,
 	) -> None:
 		"""
@@ -382,15 +354,14 @@ class ScrapingBeeProxyProvider:
 
 		:param save_in: The directory to store the raw HTML files.
 		:type save_in: str
-		:param key_words: The search term(s) for finding products on Alibaba.
+		:param key_words: The search term(s) for finding products on the marketplace.
 		:type key_words: str
 		:param page_results: The number of pages to scrape.
 		:type page_results: int
 		:param api_key: A visitor-supplied ScrapingBee key to use instead of the
 			owner's `SCRAPINGBEE_API_KEY` from `.env`, if provided.
 		:type api_key: str | None
-		:param mode: A `SCRAPE_MODES` key — the search API or the HTML
-			results page.
+		:param mode: A `SCRAPE_MODES` key (only the HTML results page is left).
 		:type mode: str
 		:param on_page: If given, called as `on_page(page_number, html)` for
 			each page as soon as it arrives (so a later captcha doesn't lose

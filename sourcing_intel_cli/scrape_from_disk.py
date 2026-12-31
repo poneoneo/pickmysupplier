@@ -60,8 +60,7 @@ class PageParser:
 	@logger.catch(FileNotFoundError)
 	def _html_files_explorer(self):
 		"""
-		Retrieves all the saved pages in the targeted folder: `.json` search
-		API responses and `.html` result pages.
+		Retrieves all the saved `.html` result pages in the targeted folder.
 
 		:raises FileNotFoundError: if the targeted folder does not exist
 		:return: A list of all saved page files in the targeted folder
@@ -71,7 +70,7 @@ class PageParser:
 		if not targeted_folder.exists():
 			raise FileNotFoundError()
 		logger.info(f"getting html files from {targeted_folder} ... ")
-		html_files = sorted([*targeted_folder.glob("*.json"), *targeted_folder.glob("*.html")])
+		html_files = sorted(targeted_folder.glob("*.html"))
 		logger.info("Html files list has been returned.")
 		return html_files
 
@@ -79,10 +78,7 @@ class PageParser:
 		"""
 		For each saved page, return its product card nodes and its list of offers.
 
-		A `.json` file is a search API response (the current source, see
-		`proxies_utils.SEARCH_API_URL`): its `model.offers` are used as is,
-		with no card nodes. For an `.html` page, offers come from the
-		page's embedded `_offer_list` JSON when it has
+		Offers come from the page's embedded `_offer_list` JSON when it has
 		one (the richer source: it carries scores the cards don't show).
 		Since 2026-11 the site no longer embeds it and results only exist
 		as card HTML — the offers are then rebuilt from the cards with
@@ -99,12 +95,6 @@ class PageParser:
 		pages = []
 		for html_file in self._html_files_explorer():
 			html = self._retrieve_html_content_as_string(html_file)
-			if html_file.suffix == ".json":
-				# Search API response: offers already structured, no cards.
-				offers = json.loads(html).get("model", {}).get("offers", []) or []
-				if offers:
-					pages.append(([], offers))
-				continue
 			divs = LexborHTMLParser(html).css(selector)
 			raw_json = json_hunter(html, css_selector="div[id='root']")
 			offers = []
@@ -129,13 +119,13 @@ class PageParser:
 			try:
 				suppliers.append({
 					"name": offer["companyName"].lower(),
-					# The search API has no per-offer "verified" badge (only
-					# card HTML shows it): unknown rather than "unverified".
+					# Without card HTML there is no per-offer "verified" badge:
+					# unknown rather than "unverified".
 					"verified_type": suppliers_status(tags=divs, offer=offer) if divs else "unknown",
 					"sopi_level": int(offer["displayStarLevel"]),
 					"country_name": country_name(country_min=offer["countryCode"]),
 					"gold_supplier_year": offer["goldSupplierYears"].split(" ")[0],
-					# Renamed `supplierService` in the 2026-11 search API.
+					# Some offers name it `supplierService` instead.
 					"supplier_service_score": safe_float(
 						offer["supplierServiceScore"]
 						if "supplierServiceScore" in offer

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from sourcing_intel_cli.proxies_utils import results_page_urls, urls_pusher
+from sourcing_intel_cli.proxies_utils import results_page_urls
 from sourcing_intel_cli.proxies_providers import (
+	DEFAULT_SCRAPE_MODE,
 	SCRAPE_MODES,
-	other_mode,
 	TARGET_COUNTRY,
 	ScrapingBeeKeyError,
 	TargetSiteBlockedError,
@@ -61,17 +61,14 @@ class TestFetchViaScrapingbee:
 		_fetch_via_scrapingbee(stub, "https://endpoint.example", "my-key", "https://target.example")
 		assert stub.last_params["api_key"] == "my-key"
 
-	def test_pins_country_premium_proxy_without_js(self):
-		# The target is the site's product search API (JSON), so no JS
-		# rendering: 10 credits/page with premium, vs 75 for the stealth
-		# proxy the HTML results page needed (measured 2026-11-18). Premium
-		# is required for country_code, which keeps prices in USD.
+	def test_default_is_the_results_page_mode(self):
+		# Only the stealth proxy with JS rendering gets past the results
+		# page's captcha (75 credits/page, measured 2026-12-26).
 		stub = _StubAPIRequest(_StubResponse(200))
 		_fetch_via_scrapingbee(stub, "https://endpoint.example", "my-key", "https://target.example")
 		assert stub.last_params["country_code"] == TARGET_COUNTRY
-		assert stub.last_params["premium_proxy"] == "true"
-		assert stub.last_params["render_js"] == "false"
-		assert "stealth_proxy" not in stub.last_params
+		assert stub.last_params["stealth_proxy"] == "true"
+		assert stub.last_params["render_js"] == "true"
 
 	def test_429_raises_key_error(self):
 		# Quota exceeded on an otherwise-valid key.
@@ -219,21 +216,6 @@ class TestCollectHtmlPagesStopsWhenBlocked:
 		assert len(stub.urls_requested) == 1
 
 
-class TestUrlsPusher:
-	def test_targets_the_product_search_api_one_url_per_page(self):
-		urls = list(urls_pusher("wireless earbuds", 3))
-		assert len(urls) == 3
-		assert all("/search/api/proTextSearch?" in url for url in urls)
-		assert [url.split("page=")[1] for url in urls] == ["1", "2", "3"]
-
-	def test_encodes_keywords_and_asks_for_usd(self):
-		url = next(urls_pusher("led strip & bulbs", 1))
-		assert "query=led+strip+%26+bulbs" in url
-		# Measured 2026-11-18: without it, prices come back in the proxy
-		# exit node's currency (EUR, GBP...).
-		assert "currency=USD" in url
-
-
 class _RecordingStubAPIRequest:
 	"""Records the ScrapingBee params of every call, returns `responses` in order."""
 
@@ -247,16 +229,16 @@ class _RecordingStubAPIRequest:
 
 
 class TestScrapeModes:
-	def test_two_modes_with_their_measured_cost(self):
-		# Measured 2026-11/12 with real calls: search API = premium proxy
-		# without JS (10 credits/page), results page = stealth proxy + JS
-		# (75 credits/page).
-		assert SCRAPE_MODES["api"].credits_per_page == 10
+	def test_only_the_results_page_mode_is_left(self):
+		# The internal search API mode was removed on 2026-12-31 (captcha-blocked
+		# since 2026-12-20, and calling a non-public endpoint was the main
+		# terms-of-use risk). Results page measured at 75 credits/page.
+		assert list(SCRAPE_MODES) == ["html"] and DEFAULT_SCRAPE_MODE == "html"
 		assert SCRAPE_MODES["html"].credits_per_page == 75
 
-	def test_other_mode(self):
-		assert other_mode("api") == "html"
-		assert other_mode("html") == "api"
+	def test_no_mode_targets_a_search_api(self):
+		urls = [u for m in SCRAPE_MODES.values() for u in m.url_builder("earbuds", 2)]
+		assert urls and not any("/api/" in u for u in urls)
 
 	def test_html_mode_uses_stealth_proxy_with_js(self):
 		stub = _StubAPIRequest(_StubResponse(200))
@@ -281,9 +263,9 @@ class TestScrapeModes:
 		stub = _RecordingStubAPIRequest([_StubResponse(200, CAPTCHA_PAGE)])
 		with pytest.raises(TargetSiteBlockedError) as exc_info:
 			_collect_html_pages(
-				stub, "https://endpoint.example", "my-key", "earbuds", 3, _NoOpProgress(), task=None, mode="api"
+				stub, "https://endpoint.example", "my-key", "earbuds", 3, _NoOpProgress(), task=None, mode="html"
 			)
-		assert exc_info.value.mode == "api"
+		assert exc_info.value.mode == "html"
 		assert len(stub.calls) == 1
 
 
@@ -352,9 +334,8 @@ class TestOnPageCallback:
 		assert all(m.seconds_per_page > 0 for m in SCRAPE_MODES.values())
 
 	def test_page_durations_match_the_measurements(self):
-		# Results page measured at 37 s and 17 s (2026-12-27), rounded up; the API one is unmeasured.
+		# Results page measured at 37 s and 17 s (2026-12-27), rounded up.
 		assert SCRAPE_MODES["html"].seconds_per_page == 40
-		assert SCRAPE_MODES["api"].seconds_per_page == 15
 
 
 class _FakePlaywright:

@@ -5,10 +5,9 @@ def test_home_shows_modes_and_example_links(client):
 	html = client.get("/").text
 	assert "See an example (free)" in html and "Start a search" in html
 	assert f'{SCRAPE_MODES["html"].credits_per_page} credits' in html
-	assert f'{SCRAPE_MODES["api"].credits_per_page} credits' in html
-	assert "~40 s / page" in html and "~15 s / page" in html
+	assert "~40 s / page" in html and "Search API" not in html and "(default)" not in html
 	assert html.count('class="chart-data"') == 3
-	assert "depends on mode" in html
+	assert "example dataset only" in html and "depends on mode" not in html
 
 
 def test_chart_payload_cannot_close_script_tag(client_with_evil_demo):

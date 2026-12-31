@@ -13,13 +13,13 @@
 </ol>
 <p>The free plan includes trial credits (check their pricing page for the current amount).</p>
 
-<h2>2. The two search modes</h2>
+<h2>2. What a search costs</h2>
 <ul>
 	{% for m in modes %}
-	<li><strong>{{ m.label }}</strong>: <span class="num">{{ m.credits }} credits / page</span>, about {{ m.products }} products, {{ m.duration }} per page (an estimate).</li>
+	<li><span class="num">{{ m.credits }} credits / page</span>, about {{ m.products }} products, {{ m.duration }} per page (an estimate).</li>
 	{% endfor %}
 </ul>
-<p>If the marketplace blocks one mode, the search stops at the first page to save your credits and suggests the other one.</p>
+<p>If the marketplace blocks the search with a captcha, it stops at the first blocked page to save your credits.</p>
 
 <h2>3. What each field means</h2>
 <ul>
@@ -29,7 +29,7 @@
 	<li><strong>Review score / reviews</strong>: the average rating and how many reviews it is based on. A 5.0 from 2 reviews is weaker evidence than a 4.7 from 400.</li>
 	<li><strong>No reviews yet</strong>: the product has no rating at all. It is not a rating of zero, and it is never counted as one.</li>
 	<li><strong>Units sold</strong>: orders reported by the marketplace.</li>
-	<li><strong>Verified badge, certifications, product / shipping / supplier service ratings</strong>: each is only available in one of the two modes. When a field is missing, the site says so instead of showing a made-up value.</li>
+	<li><strong>Certifications, product / shipping / supplier service ratings</strong>: only in the free example; a live search can't read them. When a field is missing, the site says so instead of showing a made-up value.</li>
 	<li><strong>Years as a supplier</strong> and <strong>country</strong>: how long the supplier has been on the marketplace, and where it is based.</li>
 </ul>
 
