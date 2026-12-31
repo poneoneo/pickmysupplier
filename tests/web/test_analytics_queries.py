@@ -404,3 +404,23 @@ def test_overview_previous_period_figures(conn):
 	assert (result["searches_blocked"], result["searches_blocked_prev"]) == (0, 1)
 	assert (result["questions_asked"], result["questions_asked_prev"]) == (0, 2)
 	assert (result["questions_unanswered"], result["questions_unanswered_prev"]) == (0, 1)
+
+
+def test_visit_durations_buckets(conn):
+	for n, ms in enumerate((0, 9_999, 10_000, 29_999, 30_000, 119_999, 120_000, 599_999, 600_000, 4 * 3600_000)):
+		add_visit(conn, n, NOW - 3600, visible_ms=ms)
+	add_visit(conn, 50, NOW - 20 * DAY, visible_ms=5_000)  # hors période
+	assert queries.visit_durations(conn, "7d", NOW) == [
+		("< 10 s", 2),
+		("10–30 s", 2),
+		("30 s–2 min", 2),
+		("2–10 min", 2),
+		("> 10 min", 2),
+	]
+
+
+def test_visit_durations_empty_period_and_no_tables(conn):
+	assert queries.visit_durations(conn, "7d", NOW) == []
+	bare = sqlite3.connect(":memory:")
+	assert queries.visit_durations(bare, "7d", NOW) == []
+	bare.close()

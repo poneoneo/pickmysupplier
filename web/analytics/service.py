@@ -7,6 +7,7 @@ minute et par méthode.
 """
 
 import re
+import sqlite3
 import threading
 import time
 from collections import OrderedDict
@@ -247,6 +248,23 @@ class Analytics:
 			self._notifier.flush_digest()
 		except Exception as error:  # noqa: BLE001
 			self._failed("flush_digest", error)
+
+	def connect_readonly(self) -> sqlite3.Connection | None:
+		"""Nouvelle connexion de lecture seule (``PRAGMA query_only``) pour la page admin ; l'appelant la ferme.
+
+		:return: la connexion, ou ``None`` si la base est illisible (erreur journalisée)
+		:rtype: sqlite3.Connection | None
+		"""
+		conn = None
+		try:
+			conn = self._store.connect()
+			conn.execute("PRAGMA query_only = ON")
+			return conn
+		except Exception as error:  # noqa: BLE001
+			if conn is not None:
+				conn.close()
+			self._failed("connect_readonly", error)
+			return None
 
 	def close(self) -> None:
 		"""Ferme la connexion d'écriture du magasin (rouverte au besoin).

@@ -1,0 +1,82 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m %}
+{% block content %}
+{{ m.status_line(status, "/admin/incidents?period=" ~ period) }}
+
+<div class="adm-lead">
+	<section class="adm-block adm-chart-block" aria-labelledby="visits-title">
+		{{ m.head("Visits per " ~ ("hour" if period == "24h" else "day"), "Incidents sit on the same timeline, so a drop can be explained at a glance.", "visits-title") }}
+		{% if visits_chart %}
+		{% with chart = visits_chart %}{% include "_chart.html" %}{% endwith %}
+		{% if visits_chart.option.series[0].markLine.data %}<p class="adm-legend"><span class="adm-key adm-key-error"></span>error <span class="adm-key adm-key-warning"></span>warning <span class="adm-key adm-key-info"></span>deploy</p>{% endif %}
+		{% else %}{{ m.empty("No visits in this period yet.") }}{% endif %}
+	</section>
+
+	<section class="adm-block adm-figures" aria-labelledby="figures-title">
+		{{ m.head("Key figures", "Each figure is compared with the previous " ~ period_label ~ ".", "figures-title") }}
+		{% if readings %}
+		<div class="adm-readings">
+			{%- for r in readings %}
+			<div class="adm-reading">
+				<div class="adm-reading-label">{{ r.label }}</div>
+				<div class="adm-reading-value num">{{ r.value }}</div>
+				<div class="adm-reading-meta">
+					{%- if r.change %}<span class="adm-change adm-change-{{ r.change.direction }}">{{ r.change.text }}</span>{% endif %}
+					{%- if r.note %}<span class="adm-note{% if r.note_bad %} adm-note-bad{% endif %}">{{ r.note }}</span>{% endif %}
+				</div>
+			</div>
+			{%- endfor %}
+		</div>
+		{% else %}{{ m.empty("Figures unavailable: the analytics database could not be read.") }}{% endif %}
+	</section>
+</div>
+
+<div class="adm-grid">
+	<section class="adm-block" aria-labelledby="incidents-title">
+		{{ m.head("Recent incidents", "Errors and warnings of the period; a repeated error appears once, open ones first.", "incidents-title") }}
+		{% if incidents %}
+		<ul class="adm-incidents">
+			{%- for i in incidents %}
+			<li>
+				<span class="adm-sev adm-sev-{{ i.severity }}" aria-hidden="true"></span>
+				<span class="adm-incident-what">{{ i.title }}{% if i.open %} <em class="adm-open">open</em>{% endif %}<small>{{ i.detail }}</small></span>
+				<span class="adm-when num">{{ i.when }}</span>
+			</li>
+			{%- endfor %}
+		</ul>
+		{% else %}{{ m.empty("No errors or warnings in this period.") }}{% endif %}
+	</section>
+
+	<section class="adm-block" aria-labelledby="time-title">
+		{{ m.head("Where time goes", "Average time per feature, and the share of visitors who leave before getting a result.", "time-title") }}
+		{% if features %}
+		<div class="adm-scroll">
+			<table class="adm-table">
+				<thead><tr><th scope="col">Feature</th><th scope="col">Average time</th><th scope="col" class="r">Visitors</th><th scope="col" class="r">Abandon</th></tr></thead>
+				<tbody>
+					{%- for f in features %}
+					<tr>
+						<td>{{ f.label }}</td>
+						<td>{% if f.meter is not none %}<span class="adm-meter" aria-hidden="true"><i style="width:{{ f.meter }}%"></i></span>{% endif %}<span class="num">{{ f.avg }}</span></td>
+						<td class="r num">{{ f.visitors }}</td>
+						<td class="r num{% if f.abandon_bad %} adm-bad{% endif %}">{{ f.abandon }}</td>
+					</tr>
+					{%- endfor %}
+				</tbody>
+			</table>
+		</div>
+		{% else %}{{ m.empty("No feature used in this period yet.") }}{% endif %}
+	</section>
+</div>
+
+<div class="adm-grid">
+	<section class="adm-block" aria-labelledby="pages-title">
+		{{ m.head("Most viewed pages", "Page views of the period, every visit counted.", "pages-title") }}
+		{{ m.ranked(pages, "No page views in this period yet.") }}
+	</section>
+	<section class="adm-block" aria-labelledby="ref-title">
+		{{ m.head("Where visitors come from", "Visits by the kind of site they came from; the full address is never stored.", "ref-title") }}
+		{{ m.ranked(referrers, "No visits in this period yet.") }}
+	</section>
+</div>
+{% endblock %}

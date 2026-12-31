@@ -318,8 +318,8 @@ class AdminRoute(APIRoute):
 router = APIRouter(route_class=AdminRoute, dependencies=[Depends(admin_enabled)])
 
 
-def _login_page(request: Request, *, error: str = "", status_code: int = 200, signed_in: bool = False) -> HTMLResponse:
-	"""Render the login page (or, signed in, the placeholder admin page).
+def _login_page(request: Request, *, error: str = "", status_code: int = 200) -> HTMLResponse:
+	"""Render the login page.
 
 	:param request: current request
 	:type request: Request
@@ -327,12 +327,10 @@ def _login_page(request: Request, *, error: str = "", status_code: int = 200, si
 	:type error: str
 	:param status_code: HTTP status
 	:type status_code: int
-	:param signed_in: show the signed-in placeholder instead of the form
-	:type signed_in: bool
 	:return: rendered page
 	:rtype: HTMLResponse
 	"""
-	response = render(request, "admin_login.html", error=error, signed_in=signed_in, no_tracking=True)
+	response = render(request, "admin_login.html", error=error, no_tracking=True)
 	response.status_code = status_code
 	return response
 
@@ -422,14 +420,3 @@ def logout(request: Request) -> Response:
 		request.session.pop(key, None)
 	return RedirectResponse("/admin/login", status_code=303)
 
-
-@router.get("/admin", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
-def admin_home(request: Request) -> Response:
-	"""Placeholder admin page (the dashboard comes later).
-
-	:param request: current request
-	:type request: Request
-	:return: rendered page
-	:rtype: Response
-	"""
-	return _login_page(request, signed_in=True)

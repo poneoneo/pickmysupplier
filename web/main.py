@@ -14,6 +14,7 @@ from starlette.requests import ClientDisconnect
 
 from sourcing_intel_cli.datasets import cleanup_stale_sessions
 from web.admin.auth import router as admin_router
+from web.admin.routes import router as admin_views_router
 from web.analytics.routes import router as analytics_router
 from web.analytics.service import get_analytics
 from web.rendering import BASE_DIR
@@ -164,6 +165,7 @@ def create_app(*, secret_key: str | None = None) -> FastAPI:
 	app.include_router(search_router)
 	app.include_router(analytics_router)
 	app.include_router(admin_router)
+	app.include_router(admin_views_router)
 
 	return app
 

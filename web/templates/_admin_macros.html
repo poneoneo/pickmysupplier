@@ -1,0 +1,30 @@
+{#- Shared pieces of the admin views: block heading, empty state, ranked list, status line. -#}
+
+{% macro head(title, why, id) -%}
+<h2 id="{{ id }}">{{ title }}</h2>
+<p class="adm-why">{{ why }}</p>
+{%- endmacro %}
+
+{% macro empty(text) -%}
+<p class="adm-empty">{{ text }}</p>
+{%- endmacro %}
+
+{% macro ranked(rows, empty_text) -%}
+{% if rows %}
+<ul class="adm-ranked">
+	{%- for r in rows %}
+	<li>
+		<span class="adm-ranked-label">{{ r.label }}</span>
+		<span class="adm-bar" aria-hidden="true"><i style="width:{{ r.percent }}%"></i></span>
+		<span class="num adm-ranked-count">{{ r.count }}</span>
+		<span class="num adm-ranked-share">{{ r.share }}</span>
+	</li>
+	{%- endfor %}
+</ul>
+{% else %}{{ empty(empty_text) }}{% endif %}
+{%- endmacro %}
+
+{% macro status_line(status, incidents_href) -%}
+<p class="adm-status adm-status-{{ status.level }}" role="status"><span class="adm-dot" aria-hidden="true"></span><span>{{ status.text }}
+{%- if status.level in ("error", "warning") %} <a href="{{ incidents_href }}">See incidents</a>{% endif %}</span></p>
+{%- endmacro %}

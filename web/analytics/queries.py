@@ -536,6 +536,49 @@ def recent_visits(conn: sqlite3.Connection, period: str, now: float, limit: int 
 	]
 
 
+# Tranches de durée visible d'une visite : (étiquette, borne haute exclue en ms ; None = sans borne).
+DURATION_BUCKETS: tuple[tuple[str, int | None], ...] = (
+	("< 10 s", 10_000),
+	("10–30 s", 30_000),
+	("30 s–2 min", 120_000),
+	("2–10 min", 600_000),
+	("> 10 min", None),
+)
+
+
+@_safe(list)
+def visit_durations(conn: sqlite3.Connection, period: str, now: float) -> list[tuple[str, int]]:
+	"""Répartition des visites de la période par durée visible (tranches de ``DURATION_BUCKETS``).
+
+	Calculée sur toutes les visites de la période (``recent_visits`` est limitée à 50).
+
+	:param conn: connexion SQLite
+	:type conn: sqlite3.Connection
+	:param period: clé de ``PERIODS``
+	:type period: str
+	:param now: instant courant
+	:type now: float
+	:return: (tranche, visites) dans l'ordre des tranches, zéros compris ; liste vide sans visite
+	:rtype: list[tuple[str, int]]
+	"""
+	_prev, start, end = _window(period, now)
+	cases = " ".join(
+		f"WHEN COALESCE(visible_ms, 0) < {limit} THEN {index}"
+		for index, (_label, limit) in enumerate(DURATION_BUCKETS)
+		if limit is not None
+	)
+	counts = dict(
+		conn.execute(
+			f"SELECT CASE {cases} ELSE {len(DURATION_BUCKETS) - 1} END AS bucket, COUNT(*) "
+			"FROM visits WHERE started >= ? AND started <= ? GROUP BY bucket",
+			(start, end),
+		).fetchall()
+	)
+	if not counts:
+		return []
+	return [(label, counts.get(index, 0)) for index, (label, _limit) in enumerate(DURATION_BUCKETS)]
+
+
 def _ordered_steps(feature: str) -> tuple[str, ...]:
 	"""Étapes de l'entonnoir d'une fonctionnalité, sans les étapes d'échec.
 

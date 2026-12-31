@@ -5,13 +5,6 @@
 {% block content %}
 <section class="prose">
 	<h1>Admin</h1>
-	{% if signed_in %}
-	<p>You are signed in. The dashboard is not available yet.</p>
-	<form method="post" action="/admin/logout">
-		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-		<button type="submit">Sign out</button>
-	</form>
-	{% else %}
 	<form class="search-form" method="post" action="/admin/login">
 		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 		<label class="field" for="password">Password
@@ -20,6 +13,5 @@
 		{% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
 		<div><button type="submit">Sign in</button></div>
 	</form>
-	{% endif %}
 </section>
 {% endblock %}
