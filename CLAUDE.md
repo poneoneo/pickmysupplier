@@ -94,6 +94,10 @@ pour le reste ; un carré = une offre (`_marks.html`).
   dans le prompt, sinon un filtre sur `country_name` devine `"China"` alors
   que les données stockent `"chine"` (minuscule, français — voir
   `utils_scrapping.country_name`), et retourne silencieusement zéro ligne.
+  Un type de produit nommé dans la question (« phone cases ») devient un
+  filtre `contains` sur `product_name`, cherché mot à mot, au singulier comme
+  au pluriel (`nl_search._names_product`) : « phone cases » trouve « Case for
+  iPhone » ; « products », « offers » seuls ne filtrent rien.
 - **Visualisation** : ECharts 5.6.0, thème clair — `chart_builder.py`
   construit les dicts d'`option` ECharts (histogramme/barres/boîte à
   moustaches/nuage de points/carte) au lieu de `plotly.express` (retiré).

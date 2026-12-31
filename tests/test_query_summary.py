@@ -9,6 +9,7 @@ from sourcing_intel_cli.query_summary import describe_query_spec
 DF = pd.DataFrame({
 	"min_price": [72.01, 161.45], "review_score": [4.2, 4.1], "country_name": ["italie", "chine"],
 	"trade_product": [1, 0], "minimum_to_order": [5.0, 1200.0], "supplier_name": ["a", "b"], "verification_mode": ["verified", "unverified"],
+	"product_name": ["phone case", "mug"],
 })
 
 
@@ -63,6 +64,7 @@ def test_keep_means_nothing_without_a_sort():
 	(("country_name", "in", ["chine", "italie", "japon"]), "country is China, Italy or Japan"),
 	(("country_name", "in", "chine"), "country is China"),
 	(("supplier_name", "contains", "acme"), "supplier contains acme"),
+	(("product_name", "==", "phone case"), "product contains phone case"),
 	(("minimum_to_order", "<=", 1200), "minimum order ≤ 1,200"),
 	(("min_price", ">", 0.5), "price > 0.5"),
 ])
