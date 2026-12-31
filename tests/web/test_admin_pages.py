@@ -733,3 +733,56 @@ def test_info_kind_under_the_default_severity_points_to_info(admin, store):
 def test_every_feature_and_step_has_a_label():
 	assert set(display.FEATURE_LABELS) == set(FEATURES)
 	assert set(display.STEP_LABELS) == {(feature, step) for feature, steps in FEATURES.items() for step in steps}
+
+
+def test_funnel_rates_stay_at_or_below_100_percent_with_non_nested_steps(admin, store):
+	conn = store.connect()
+	for n in range(4):
+		conn.execute(
+			"INSERT INTO visits (id, started, last_seen, landing, referrer, device, visible_ms) VALUES (?,?,?,?,?,?,?)",
+			(_v(300 + n), NOW - 3600, NOW - 3600, "/explore", "direct", "desktop", 600_000),
+		)
+	plan = {"opened": [0], "asked": [0, 1, 2], "answered": [1, 2], "chart_shown": [1]}
+	for index, (step, visits) in enumerate(plan.items()):
+		for n in visits:
+			conn.execute(
+				"INSERT INTO feature_events (visit_id, feature, step, at, ms) VALUES (?,?,?,?,NULL)",
+				(_v(300 + n), "nl_question", step, NOW - 3000 + index),
+			)
+	conn.commit()
+	conn.close()
+	fragment = admin.get("/admin/features/funnel?feature=nl_question&period=7d").text
+	steps = re.search(r'<ol class="adm-funnel">.*?</ol>', fragment, re.S).group(0)
+	assert [int(n) for n in re.findall(r'class="num adm-funnel-count">(\d+)<', steps)] == [1, 3, 2, 1], "raw counts"
+	rates = re.findall(r'class="num adm-funnel-rate">([^<]+)<', steps)
+	assert rates == ["100 %", "67 %", "50 %"]
+	assert all(int(r.split()[0]) <= 100 for r in rates)
+	assert "Biggest drop" in fragment and "where <span class=\"num\">50 %</span> went on" in fragment
+
+
+def test_funnel_side_heading_and_live_region(admin, store):
+	_funnel_fill(store, "search", [("opened", 3), ("blocked", 1), ("retried", 1)])
+	html = admin.get("/admin/features?period=7d&feature=search").text
+	assert "Failures and retries" in html
+	panel_tag = re.search(r'<section[^>]*id="funnel-panel"[^>]*>', html).group(0)
+	assert "aria-live" not in panel_tag, "the whole funnel is not read out on every swap"
+	status = re.search(r'<p[^>]*id="funnel-status"[^>]*>(.*?)</p>', html, re.S)
+	assert status and 'aria-live="polite"' in status.group(0)
+	assert status.group(1).strip() == "", "nothing announced on page load"
+	panel = re.search(r'<section[^>]*id="funnel-panel".*?</section>', html, re.S).group(0)
+	assert 'id="funnel-status"' not in panel, "the live region survives the swap"
+
+
+def test_toggle_note_is_not_a_live_region_on_load(admin):
+	html = admin.get("/admin").text
+	note = re.search(r"<span[^>]*data-no-track-note[^>]*>", html).group(0)
+	assert "aria-live" not in note
+	script = (Path(__file__).resolve().parents[2] / "web" / "static" / "js" / "admin.js").read_text(encoding="utf-8")
+	assert "setAttribute('aria-live', 'polite')" in script
+
+
+def test_selected_row_moves_after_the_swap_not_on_click():
+	script = (Path(__file__).resolve().parents[2] / "web" / "static" / "js" / "admin.js").read_text(encoding="utf-8")
+	after_swap = script[script.index("htmx:afterSwap") :]
+	assert "requestConfig" in after_swap and "aria-current" in after_swap
+	assert "addEventListener('click'" not in script.replace("button.addEventListener('click'", "")

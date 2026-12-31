@@ -630,6 +630,41 @@ def funnel(
 
 
 @_safe(list)
+def funnel_conversion(
+	conn: sqlite3.Connection, period: str, now: float, feature: str
+) -> list[tuple[str, int, int | None]]:
+	"""Entonnoir avec conversion réelle : pour chaque étape, visites distinctes et visites venues de l'étape d'avant.
+
+	Le nombre brut reste celui de ``funnel`` (une visite peut atteindre une étape sans l'étape précédente, par
+	exemple une question posée sans ouvrir la zone). ``kept`` = |visites à l'étape n ∩ visites à l'étape n−1|,
+	donc ``kept / nombre de l'étape n−1`` ne dépasse jamais 100 %. Pas d'intersection cumulative : un événement
+	précoce manqué ne met pas à zéro toutes les étapes suivantes.
+
+	:param conn: connexion SQLite
+	:type conn: sqlite3.Connection
+	:param period: clé de ``PERIODS``
+	:type period: str
+	:param now: instant courant
+	:type now: float
+	:param feature: clé de ``FEATURES``
+	:type feature: str
+	:return: (étape, visites distinctes, visites présentes aussi à l'étape précédente ; ``None`` pour la première)
+	:rtype: list[tuple[str, int, int | None]]
+	"""
+	if feature not in FEATURES:
+		return []
+	_prev, start, end = _window(period, now)
+	by_step = _step_visits(conn, feature, start, end)
+	rows: list[tuple[str, int, int | None]] = []
+	previous: set[str] | None = None
+	for step in _ordered_steps(feature):
+		visits = by_step.get(step, set())
+		rows.append((step, len(visits), None if previous is None else len(visits & previous)))
+		previous = visits
+	return rows
+
+
+@_safe(list)
 def funnel_failures(
 	conn: sqlite3.Connection, period: str, now: float, feature: str
 ) -> list[tuple[str, int]]:

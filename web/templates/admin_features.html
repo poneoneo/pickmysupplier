@@ -28,7 +28,9 @@
 		{% else %}{{ m.empty("No feature used in this period yet.") }}{% endif %}
 	</section>
 
-	<section class="adm-block adm-funnel-panel" id="funnel-panel" aria-labelledby="funnel-title" aria-live="polite">
+	{#- Persistent live region, outside the swapped panel: admin.js announces only the new funnel's name. -#}
+	<p class="adm-sr" id="funnel-status" aria-live="polite"></p>
+	<section class="adm-block adm-funnel-panel" id="funnel-panel" aria-labelledby="funnel-title">
 		{% if funnel %}{% include "_admin_funnel.html" %}
 		{% elif not db_ok %}<h2 id="funnel-title">Steps</h2>{{ m.unavailable(unavailable) }}
 		{% else %}<h2 id="funnel-title">Steps</h2>{{ m.empty("The steps of a feature appear here once it has been used.") }}{% endif %}

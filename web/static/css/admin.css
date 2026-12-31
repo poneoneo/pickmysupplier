@@ -89,6 +89,7 @@
 .adm-key-warning { border-color: var(--adm-amber); }
 .adm-key-info { border-color: var(--adm-slate); }
 .adm-wide { margin-bottom: 1rem; }
+.adm-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Key figures */
 .adm-readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--border); }

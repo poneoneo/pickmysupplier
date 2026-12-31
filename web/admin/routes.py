@@ -458,7 +458,7 @@ def _feature_links(features: list[dict], period: str) -> list[dict]:
 
 
 def _funnel(reader: _Reader, feature: str, period: str, now: float, table: list[dict] | None = None) -> dict:
-	"""Funnel of one feature: ordered steps with step-to-step conversion, and its failure steps apart.
+	"""Funnel of one feature: raw step counts with their true conversion from the step before, failures apart.
 
 	:param reader: query runner
 	:type reader: _Reader
@@ -475,16 +475,17 @@ def _funnel(reader: _Reader, feature: str, period: str, now: float, table: list[
 		``has_data``
 	:rtype: dict
 	"""
-	counts = reader.get(queries.funnel, [], period, now, feature)
+	counts = reader.get(queries.funnel_conversion, [], period, now, feature)
 	failed = reader.get(queries.funnel_failures, [], period, now, feature)
 	if table is None:
 		table = reader.get(queries.features_table, [], period, now)
 	row = next((r for r in table if r["feature"] == feature), None)
-	widest = max((n for _step, n in counts), default=0)
+	widest = max((n for _step, n, _kept in counts), default=0)
 	steps = []
-	for index, (step, count) in enumerate(counts):
+	for index, (step, count, kept) in enumerate(counts):
+		# True conversion: visits of the step before that also reached this one (never above 100 %).
 		previous = counts[index - 1][1] if index else None
-		ratio = count / previous if previous else None
+		ratio = kept / previous if previous and kept is not None else None
 		steps.append(
 			{
 				"label": display.step_label(feature, step),
@@ -507,7 +508,7 @@ def _funnel(reader: _Reader, feature: str, period: str, now: float, table: list[
 		"drop": drop,
 		"visitors": row["visitors"] if row else 0,
 		"change": display.change(row["visitors"], row["visitors_prev"]) if row else None,
-		"has_data": any(n for _step, n in counts) or any(n for _step, n in failed),
+		"has_data": any(n for _step, n, _kept in counts) or any(n for _step, n in failed),
 	}
 
 

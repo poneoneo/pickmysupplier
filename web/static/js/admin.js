@@ -4,7 +4,7 @@
 //   clock, so a skewed visitor clock cannot show "3 h ago" on a fresh page;
 // - "Don't count this browser": the only place in the site that writes
 //   localStorage.pms_no_track, which track.js reads (exactly '1' = not measured);
-// - Features view: marks the row whose funnel HTMX just loaded.
+// - Features view: marks the row whose funnel HTMX just loaded and announces its name.
 (function () {
 	var loaded = Date.now();
 	var NO_TRACK = 'pms_no_track';
@@ -58,6 +58,8 @@
 			return;
 		}
 		show(state, false);
+		// Live only from now on: the state shown on load is not read out, the confirmations are.
+		note.setAttribute('aria-live', 'polite');
 
 		button.addEventListener('click', function () {
 			var off = button.getAttribute('aria-pressed') !== 'true';
@@ -75,18 +77,6 @@
 		});
 	}
 
-	// Features view: the row of the funnel being shown carries aria-current.
-	document.addEventListener('click', function (event) {
-		var link = event.target.closest ? event.target.closest('[data-funnel-link]') : null;
-		if (!link) { return; }
-		var table = link.closest('table');
-		if (!table) { return; }
-		table.querySelectorAll('tr[aria-current]').forEach(function (row) {
-			row.removeAttribute('aria-current');
-		});
-		link.closest('tr').setAttribute('aria-current', 'true');
-	});
-
 	// An expired login answers the funnel request with the login page: go there instead of
 	// showing a login form inside the panel.
 	document.addEventListener('htmx:beforeSwap', function (event) {
@@ -97,10 +87,22 @@
 		}
 	});
 
-	// On a narrow screen the funnel sits below the table: bring it into view once loaded.
+	// Once a funnel is in the panel (never on a failed request or a login redirect): mark its row,
+	// announce its name only, and bring it into view on a narrow screen where it sits below the table.
 	document.addEventListener('htmx:afterSwap', function (event) {
 		var panel = event.detail && event.detail.target;
 		if (!panel || panel.id !== 'funnel-panel') { return; }
+		var link = event.detail.requestConfig && event.detail.requestConfig.elt;
+		var row = link && link.closest ? link.closest('tr') : null;
+		if (row) {
+			row.parentNode.querySelectorAll('tr[aria-current]').forEach(function (other) {
+				other.removeAttribute('aria-current');
+			});
+			row.setAttribute('aria-current', 'true');
+		}
+		var heading = panel.querySelector('h2');
+		var status = document.getElementById('funnel-status');
+		if (heading && status) { status.textContent = 'Showing the steps of ' + heading.textContent.trim() + '.'; }
 		var top = panel.getBoundingClientRect().top;
 		if (top < 0 || top > window.innerHeight - 80) {
 			panel.scrollIntoView({ block: 'start', behavior: 'smooth' });

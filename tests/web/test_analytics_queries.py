@@ -433,3 +433,32 @@ def test_overview_bounds_match_the_chart(conn):
 	result = queries.overview(conn, "7d", NOW)
 	assert result["visits"] == 2 == sum(n for _, n in queries.visits_per_day(conn, "7d", NOW, TORONTO))
 	assert result["visits_prev"] == 1
+
+
+def test_funnel_conversion_never_exceeds_the_previous_step(conn):
+	"""Non-nested steps: visits that asked without opening keep their raw count but never inflate the rate."""
+	for n in range(4):
+		add_visit(conn, n, NOW - 3600)
+	plan = {"opened": [0], "asked": [0, 1, 2], "answered": [1, 2, 3], "chart_shown": [3]}
+	for index, (step, visits) in enumerate(plan.items()):
+		for n in visits:
+			add_step(conn, n, "nl_question", step, NOW - 3000 + index)
+	add_step(conn, 77, "nl_question", "asked", NOW - 100)  # visite inconnue
+	assert queries.funnel_conversion(conn, "7d", NOW, "nl_question") == [
+		("opened", 1, None),
+		("asked", 3, 1),
+		("answered", 3, 2),
+		("chart_shown", 1, 1),
+	]
+	for index, (_step, _count, kept) in enumerate(queries.funnel_conversion(conn, "7d", NOW, "nl_question")):
+		if index:
+			assert kept <= queries.funnel(conn, "7d", NOW, "nl_question")[index - 1][1]
+
+
+def test_funnel_conversion_side_cases(conn):
+	add_visit(conn, 1, NOW - 3600)
+	add_step(conn, 1, "search", "blocked", NOW - 100)
+	names = [s for s, _c, _k in queries.funnel_conversion(conn, "7d", NOW, "search")]
+	assert "blocked" not in names and "retried" not in names
+	assert queries.funnel_conversion(conn, "7d", NOW, "nope") == []
+	assert queries.funnel_conversion(conn, "7d", NOW, "help") == [("opened", 0, None)]

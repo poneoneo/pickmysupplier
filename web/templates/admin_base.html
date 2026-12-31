@@ -36,7 +36,7 @@
 				{#- Shown by admin.js, the only place that writes localStorage["pms_no_track"] (read by track.js). -#}
 				<div class="adm-notrack" data-no-track-wrap hidden>
 					<button type="button" class="adm-switch" data-no-track aria-pressed="false" aria-describedby="no-track-note"><span class="adm-switch-mark" aria-hidden="true"></span>Don't count this browser</button>
-					<span class="adm-notrack-note" id="no-track-note" data-no-track-note aria-live="polite">This browser only.</span>
+					<span class="adm-notrack-note" id="no-track-note" data-no-track-note>This browser only.</span>
 				</div>
 				<form class="adm-logout" method="post" action="/admin/logout">
 					<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
