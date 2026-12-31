@@ -227,7 +227,7 @@ reachable from the top navigation.
   order is higher are excluded, with a count) and a minimum rating.
 - **Best-pick cards**, each with its rule written on the card:
   **Cheapest** (lowest price), **Best rated** (highest rating, then most
-  reviews), **Best balance** (the cheapest offer among the better-rated
+  reviews), **Best buy** (the cheapest offer among the better-rated
   half, i.e. rated at or above the median), or **Lowest MOQ** when the
   dataset has no ratings at all.
 - **Nothing is hidden silently**: offers without a rating or with an

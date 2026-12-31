@@ -41,7 +41,8 @@ def client_b_with_dataset(client_b):
 
 def test_example_dataset_opens_with_cards(client):
 	html = client.get("/explore?dataset=example").text
-	assert "Cheapest" in html and "Best balance" in html and "Ratings for" in html
+	assert "Best buy" in html and "Best balance" not in html
+	assert "Cheapest" in html and "Ratings for" in html
 
 
 def test_quantity_filter_and_hidden_unknown_moq(client_with_dataset):

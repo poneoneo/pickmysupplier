@@ -95,7 +95,7 @@ def filter_offers(df: pd.DataFrame, flt: OfferFilter) -> FilterResult:
 
 
 def best_picks(offers: pd.DataFrame) -> list[Pick]:
-	"""Choisit les cartes « Cheapest / Best rated / Best balance / Lowest MOQ ».
+	"""Choisit les cartes « Cheapest / Best rated / Best buy / Lowest MOQ ».
 
 	:param offers: offres déjà filtrées.
 	:type offers: pd.DataFrame
@@ -129,7 +129,7 @@ def best_picks(offers: pd.DataFrame) -> list[Pick]:
 		picks.append(
 			Pick(
 				"best_balance",
-				"Best balance",
+				"Best buy",
 				"Cheapest among the better-rated half",
 				balance,
 			)
