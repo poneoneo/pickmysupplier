@@ -146,6 +146,8 @@ sourcing_intel_cli_project/
     ├── __init__.py                  # Charge .env (ou st.secrets en repli, utile pour app.py sur Streamlit Cloud) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
     ├── nl_search.py                    # build_query_spec() (Groq, JSON mode) + apply_query_spec()
     │                                     (exécution pandas déterministe) + build_value_hints()
+    ├── query_summary.py                 # describe_query_spec() : phrases courtes des filtres, du tri et de la
+    │                                     limite réellement appliqués (« What the site understood »)
     ├── chart_builder.py                  # suggest_chart_type() + build_chart() : sélection de
     │                                       graphique déterministe pour les résultats de recherche NL ;
     │                                       render_echarts_html() : rendu HTML brut (pas de wrapper)

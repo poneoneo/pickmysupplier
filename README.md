@@ -227,7 +227,7 @@ reachable from the top navigation.
   order is higher are excluded, with a count) and a minimum rating.
 - **Best-pick cards**, each with its rule written on the card:
   **Cheapest** (lowest price), **Best rated** (highest rating, then most
-  reviews), **Best balance** (the cheapest offer among the better-rated
+  reviews), **Best buy** (the cheapest offer among the better-rated
   half, i.e. rated at or above the median), or **Lowest MOQ** when the
   dataset has no ratings at all.
 - **Nothing is hidden silently**: offers without a rating or with an
@@ -245,7 +245,9 @@ reachable from the top navigation.
   scatter, world map, or table only). Limits: a question about a field
   this dataset lacks gets a warning instead of silently ignored
   results, an off-topic question gets "I didn't understand that
-  question", and questions are rate-limited per visitor and per network.
+  question", and questions are rate-limited per visitor and per network. Each answer lists
+  what the site understood (filters, sort, limit), so a criterion it
+  missed is easy to spot.
 - **Charts**: price distribution, top suppliers by service score, price
   spread by supplier country, review score vs. number of reviews, a
   rating by country, and a world map of suppliers. A chart whose data

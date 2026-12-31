@@ -107,6 +107,7 @@ def test_picks_with_ratings():
 	assert picks["cheapest"].row["min_price"] == 3.20
 	assert picks["best_rated"].row["review_score"] == 4.9
 	# notes 4.5/4.6/4.8/4.9 -> médiane 4.7 -> {4.8 à 4.00, 4.9 à 6.47} -> 4.00
+	assert picks["best_balance"].label == "Best buy"
 	assert picks["best_balance"].row["min_price"] == 4.00
 
 

@@ -65,12 +65,29 @@ the question doesn't ask for a specific count.
 column (e.g. several countries), use ONE filter with op "in" and a list \
 value — never add one "==" filter per value, that would require a single \
 cell to equal several different values at once and match nothing.
+- "certifications" can hold several names per product: for products having \
+ANY of several, use one "in" filter; for products having ALL of them, use \
+one "==" filter per name (the only column where that is allowed).
 - Omit a filter entirely rather than giving it a null/placeholder value.
 
 Available columns (name: dtype):
 {schema}
 
 {hints}"""
+
+
+# Holds a comma-separated list ("FDA,CE"): a filter value is compared with each
+# entry, or a search for "CE" would miss every product certified CE and FDA.
+CERTIFICATIONS = "certifications"
+
+
+def split_certifications(value: object) -> list[str]:
+	"""Split a certifications cell or filter value into its entries.
+
+	:param value: Comma-separated text; anything that isn't text gives none.
+	:return: The entries, stripped, without the empty ones.
+	"""
+	return [entry.strip() for entry in value.split(",") if entry.strip()] if isinstance(value, str) else []
 
 
 def build_value_hints(df: pd.DataFrame, max_unique: int = 30) -> str:
@@ -89,6 +106,8 @@ def build_value_hints(df: pd.DataFrame, max_unique: int = 30) -> str:
 	hints = []
 	for col in df.select_dtypes(exclude="number").columns:
 		uniques = df[col].dropna().unique()
+		if col == CERTIFICATIONS:
+			uniques = {entry for cell in uniques for entry in (split_certifications(cell) or [""])}
 		if 0 < len(uniques) <= max_unique:
 			values = ", ".join(repr(v) for v in sorted(uniques))
 			hints.append(f"- {col}: {values}")
@@ -140,6 +159,49 @@ def build_query_spec(question: str, df: pd.DataFrame) -> dict:
 		raise RuntimeError(f"Unusable response from the model: {e}") from e
 
 
+def _contains_any(series: pd.Series, values: list) -> pd.Series:
+	"""Match the rows whose text contains at least one of the values.
+
+	:param series: The column to search.
+	:param values: Literal substrings, case-insensitive; nulls are skipped.
+	:return: A boolean mask.
+	"""
+	text = series.astype(str).str
+	mask = pd.Series(False, index=series.index)
+	for value in values:
+		if value is not None:
+			mask |= text.contains(str(value), case=False, regex=False, na=False)
+	return mask
+
+
+def _has_certifications(series: pd.Series, values: list) -> pd.Series:
+	"""Match the rows holding at least one of the values.
+
+	:param series: The certifications column.
+	:param values: Names; a combined one ("CE,RoHS") needs all its entries,
+		an empty one means "no certification".
+	:return: A boolean mask.
+	"""
+	wanted = [{entry.casefold() for entry in split_certifications(value)} for value in values if value is not None]
+
+	def matches(cell: object) -> bool:
+		"""Compare one cell with the wanted names.
+
+		:param cell: Raw cell.
+		:return: Whether it holds one of them.
+		"""
+		held = {entry.casefold() for entry in split_certifications(cell)}
+		return any(names <= held if names else not held for names in wanted)
+
+	return series.map(matches).astype(bool)
+
+
+_CERTIFICATION_OPS = {
+	"==": lambda series, value: _has_certifications(series, [value]),
+	"!=": lambda series, value: ~_has_certifications(series, [value]),
+	"in": lambda series, value: _has_certifications(series, value if isinstance(value, list) else [value]),
+}
+
 _FILTER_OPS = {
 	"==": lambda series, value: series == value,
 	"!=": lambda series, value: series != value,
@@ -150,9 +212,7 @@ _FILTER_OPS = {
 	"in": lambda series, value: series.isin(value if isinstance(value, list) else [value]),
 	# A literal substring, never a regex: the pattern comes from the model and
 	# is influenced by the visitor's question (catastrophic backtracking).
-	"contains": lambda series, value: series.astype(str).str.contains(
-		str(value), case=False, regex=False, na=False
-	),
+	"contains": lambda series, value: _contains_any(series, value if isinstance(value, list) else [value]),
 }
 
 
@@ -163,7 +223,8 @@ def _merge_same_column_equality_filters(filters: list[dict]) -> list[dict]:
 	`==` filters on the same column sequentially always yields zero rows.
 	The model sometimes emits exactly that (e.g. one filter per country
 	instead of a single `in` filter) when the real intent is "any of
-	these" — OR, not AND.
+	these" — OR, not AND. Certifications are left alone: a product can hold
+	several, so two of them really mean both.
 
 	:param filters: The spec's raw `filters` list (already dict-filtered).
 	:return: An equivalent filter list with same-column `==` filters merged.
@@ -173,7 +234,7 @@ def _merge_same_column_equality_filters(filters: list[dict]) -> list[dict]:
 	equality_values_by_column: dict[str, list] = defaultdict(list)
 	other_filters = []
 	for f in filters:
-		if f.get("op") == "==":
+		if f.get("op") == "==" and f.get("column") != CERTIFICATIONS:
 			equality_values_by_column[f.get("column")].append(f.get("value"))
 		else:
 			other_filters.append(f)
@@ -185,6 +246,46 @@ def _merge_same_column_equality_filters(filters: list[dict]) -> list[dict]:
 		for col, values in equality_values_by_column.items()
 	]
 	return merged + other_filters
+
+
+def _run_filters(df: pd.DataFrame, spec: dict) -> tuple[pd.DataFrame, list[dict]]:
+	"""Apply the spec's filters, skipping those that can't be applied.
+
+	:param df: The dataframe to filter.
+	:param spec: A query spec; a malformed one filters nothing.
+	:return: The filtered dataframe and the filters really applied.
+	"""
+	raw = spec.get("filters") if isinstance(spec, dict) else None
+	# A null value (the model sometimes emits a redundant/empty filter)
+	# isn't meaningful for any of our ops — comparing a numeric column
+	# to None doesn't raise, it silently matches nothing, so this must
+	# be checked explicitly rather than relying on try/except below.
+	usable = [
+		f for f in (raw if isinstance(raw, list) else [])
+		if isinstance(f, dict)
+		and isinstance(f.get("column"), str) and f["column"] in df.columns
+		and isinstance(f.get("op"), str) and f["op"] in _FILTER_OPS
+		and f.get("value") is not None
+	]
+	applied = []
+	for f in _merge_same_column_equality_filters(usable):
+		ops = {**_FILTER_OPS, **_CERTIFICATION_OPS} if f["column"] == CERTIFICATIONS else _FILTER_OPS
+		try:
+			df = df[ops[f["op"]](df[f["column"]], f["value"])]
+		except (TypeError, ValueError):
+			continue
+		applied.append(f)
+	return df, applied
+
+
+def applied_filters(df: pd.DataFrame, spec: dict) -> list[dict]:
+	"""List the filters of a spec that `apply_query_spec` really applies.
+
+	:param df: The dataframe the spec is applied to.
+	:param spec: A dict as produced by `build_query_spec`, possibly malformed.
+	:return: The merged filters, without the ignored ones.
+	"""
+	return _run_filters(df, spec)[1]
 
 
 def apply_query_spec(df: pd.DataFrame, spec: dict) -> pd.DataFrame:
@@ -202,19 +303,7 @@ def apply_query_spec(df: pd.DataFrame, spec: dict) -> pd.DataFrame:
 	if not isinstance(spec, dict):
 		return result
 
-	raw_filters = [f for f in (spec.get("filters") or []) if isinstance(f, dict)]
-	for f in _merge_same_column_equality_filters(raw_filters):
-		col, op, value = f.get("column"), f.get("op"), f.get("value")
-		# A null value (the model sometimes emits a redundant/empty filter)
-		# isn't meaningful for any of our ops — comparing a numeric column
-		# to None doesn't raise, it silently matches nothing, so this must
-		# be checked explicitly rather than relying on try/except below.
-		if col not in result.columns or op not in _FILTER_OPS or value is None:
-			continue
-		try:
-			result = result[_FILTER_OPS[op](result[col], value)]
-		except (TypeError, ValueError):
-			continue
+	result, _ = _run_filters(result, spec)
 
 	# `df` is a Product<->Supplier join (one row per product), so any
 	# supplier-level answer naturally repeats a supplier once per product it
@@ -231,11 +320,11 @@ def apply_query_spec(df: pd.DataFrame, spec: dict) -> pd.DataFrame:
 
 	sort_by = spec.get("sort_by")
 	ascending = bool(spec.get("ascending", True))
-	if sort_by in result.columns:
+	if isinstance(sort_by, str) and sort_by in result.columns:
 		result = result.sort_values(by=sort_by, ascending=ascending)
 
 	limit = spec.get("limit")
-	if isinstance(limit, int) and limit > 0:
+	if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
 		# "ascending" (display order) and "keep" (which extreme to narrow
 		# down to) are independent — e.g. "top 5, ascending" wants the 5
 		# HIGHEST values displayed lowest-to-highest. Working that out from

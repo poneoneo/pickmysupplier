@@ -254,3 +254,54 @@ def test_ipv6_rotation_inside_a_64_shares_the_quota(app, fake_spec, monkeypatch)
 			c.post("/explore/ask", data={"dataset": "example", "question": "x", "chart": "auto", "csrf_token": token}).status_code
 		)
 	assert statuses == [200, 429]
+
+
+def test_answer_shows_what_was_understood(client, fake_spec):
+	html = _ask(client).text
+	assert "What the site understood" in html
+	assert "country is China" in html and "cheapest first" in html
+
+
+def test_understood_values_are_escaped(client, monkeypatch):
+	bad = [{"column": "supplier_name", "op": "!=", "value": "<img src=x>"}]
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: _spec(filters=bad))
+	html = _ask(client).text
+	assert "<img src=x>" not in html and "&lt;img src=x&gt;" in html
+
+
+def test_no_match_still_shows_what_was_understood(client, monkeypatch):
+	none = [{"column": "min_price", "op": "<", "value": 0}]
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: _spec(filters=none))
+	html = _ask(client).text
+	assert "No results for this question." in html and "price &lt; 0" in html
+
+
+def test_only_ignored_filters_says_not_understood(client, monkeypatch):
+	ignored = [{"column": "color", "op": "==", "value": "red"}]
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: {"filters": ignored, "columns": []})
+	html = _ask(client, "red ones").text
+	assert "I didn't understand that question" in html and "What the site understood" not in html
+
+
+def test_a_field_said_to_be_ignored_is_ignored(client_with_dataset, monkeypatch):
+	spec = _spec(filters=[{"column": "verification_mode", "op": "==", "value": "verified"}])
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: spec)
+	html = _ask(client_with_dataset, "cheapest verified suppliers", chart="none", dataset="mine").text
+	assert "can't be applied" in html and "<table" in html
+	assert "cheapest first" in html and "verification status is" not in html
+
+
+def test_a_field_the_dataset_lacks_is_never_claimed_even_if_not_named(client_with_dataset, monkeypatch):
+	spec = _spec(filters=[], sort_by="supplier_service_score", ascending=False, keep="highest")
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: spec)
+	html = _ask(client_with_dataset, "who are the 5 best suppliers?", chart="none", dataset="mine").text
+	assert "This dataset has no supplier service rating" in html and "limit 5" in html
+	assert "highest first" not in html and "5 highest" not in html
+
+
+def test_a_question_only_about_a_missing_field_gets_one_clear_message(client_with_dataset, monkeypatch):
+	only = {"filters": [{"column": "verification_mode", "op": "==", "value": "verified"}], "columns": [], "sort_by": None}
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: only)
+	html = _ask(client_with_dataset, "trusted suppliers", dataset="mine").text
+	assert "This dataset has no supplier verification status, so this question can't be answered here" in html
+	assert "didn't understand" not in html and "results below" not in html
