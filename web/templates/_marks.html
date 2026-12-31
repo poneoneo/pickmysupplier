@@ -1,0 +1,18 @@
+{#- The squares of the identity: one square = one offer. Drawn once here, used by the logo and the Home demo. -#}
+{%- set CROSS = "M0 0h7.8L30 22.2L52.2 0H60v7.8L37.8 30L60 52.2V60h-7.8L30 37.8L7.8 60H0v-7.8L22.2 30L0 7.8z" -%}
+
+{#- Hidden symbols used by mark(); include once per page that shows marks. -#}
+{% macro mark_symbols() %}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+	<symbol id="mark-best" viewBox="0 0 60 60"><path fill="#d1125a" d="M0 0h60v60H0z"/><path fill="#fff" d="{{ CROSS }}"/></symbol>
+	<symbol id="mark-pick" viewBox="0 0 60 60"><path fill="#15296b" d="M0 0h60v60H0z"/><path fill="#fff" d="{{ CROSS }}"/></symbol>
+	<symbol id="mark-open" viewBox="0 0 60 60"><path fill="#15296b" d="M0 0h60v60H0z"/><path fill="#fff" d="M20 20h20v20H20z"/></symbol>
+	<symbol id="mark-closed" viewBox="0 0 60 60"><path fill="#fff" d="M0 0h60v60H0z"/><path fill="#15296b" d="M20 20h20v20H20z"/></symbol>
+</svg>
+{% endmacro %}
+
+{#- kind: best (best buy), pick (cheapest or best rated), open (accepts the quantity), closed (needs a bigger order). -#}
+{% macro mark(kind) %}<svg class="mark" viewBox="0 0 60 60" aria-hidden="true"><use href="#mark-{{ kind }}"></use></svg>{% endmacro %}
+
+{#- The three-square logo; standalone, so it needs no symbols on the page. -#}
+{% macro logo() %}<svg class="logo" viewBox="0 0 180 60" aria-hidden="true"><path fill="#15296b" d="M0 0h60v60H0z"/><path fill="#fff" d="M20 20h20v20H20z"/><path fill="#d1125a" d="M60 0h60v60H60z"/><path fill="#fff" transform="translate(60)" d="{{ CROSS }}"/><path fill="#fff" d="M120 0h60v60h-60z"/><path fill="#15296b" d="M140 20h20v20h-20z"/><path fill="none" stroke="#15296b" stroke-width="3" d="M120 1.5h58.5v57H120"/></svg>{% endmacro %}

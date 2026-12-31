@@ -8,4 +8,5 @@
 	<input id="api_key" name="api_key" type="password" autocomplete="off" spellcheck="false" required placeholder="Paste your key">
 	<button type="submit" data-feature="key" data-step="added">Save key</button>
 	{% if masked %}<button type="button" hx-post="/key/clear" hx-target="#credits-pill" hx-swap="outerHTML">Remove key</button>{% endif %}
+	<button type="button" hx-on:click="this.closest('form').parentElement.replaceChildren()">Close</button>
 </form>
