@@ -99,7 +99,7 @@
 					</div>
 					<a class="box ask-link" href="/explore?dataset=example">
 						<h3>Ask in plain English{{ chevron() }}</h3>
-						<span class="q">Under $120, rated 4 or more?</span>
+						<span class="q">Cheapest products under $120, rated 4 or more</span>
 						<span class="chips"><span>price &lt; 120</span><span>rating ≥ 4</span><span>cheapest first</span></span>
 					</a>
 					<div class="box legend">
@@ -151,7 +151,8 @@
 	</div>
 	<div class="panel answer">
 		<div>
-			<div class="bubble"><small>Your question</small>Which phone cases cost under $120 and are rated 4 or more?</div>
+			{#- Asked for real on 2026-12-31: this wording gives these filters. "Which phone cases…" does not filter on the name. #}
+			<div class="bubble"><small>Your question</small>Cheapest products with phone case in the name, under $120, rated 4 or more</div>
 			<div class="bubble"><small>What the site understood</small><div class="chips"><span>product contains phone case</span><span>price &lt; 120</span><span>rating ≥ 4</span><span>cheapest first</span></div></div>
 		</div>
 		<div class="sheet">
