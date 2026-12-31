@@ -7,7 +7,7 @@ sessions/
 scraped_pages/
 *.sqlite
 logs/
-analytics/
+/analytics/
 *.log
 data_quality_report.json
 screenshots/

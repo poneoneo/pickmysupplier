@@ -161,5 +161,23 @@ def test_compose_and_dockerfile_have_no_typed_escape_sequences() -> None:
 
 
 def test_analytics_directory_is_ignored() -> None:
-	assert "analytics/" in _read(".gitignore").splitlines()
-	assert "analytics/" in _read(".dockerignore").splitlines()
+	assert "/analytics/" in _read(".gitignore").splitlines()
+	assert "/analytics/" in _read(".dockerignore").splitlines()
+
+
+def test_ignore_rule_does_not_hide_the_source_package() -> None:
+	import shutil
+	import subprocess
+
+	import pytest
+
+	if shutil.which("git") is None:
+		pytest.skip("git indisponible")
+
+	def ignored(path: str) -> bool:
+		return subprocess.run(
+			["git", "check-ignore", "-q", path], cwd=ROOT, check=False
+		).returncode == 0
+
+	assert ignored("analytics/analytics.sqlite")
+	assert not ignored("web/analytics/x.py")

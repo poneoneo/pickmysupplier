@@ -63,11 +63,13 @@ conteneur au premier déploiement.
 Le volume `analytics/` garde la base de mesure d'audience entre deux
 déploiements. Pour activer la page `/admin` et les alertes (une seule fois) :
 
-1. Générer le hachage du mot de passe, en local ou sur le serveur :
-   `python -m web.admin_password`. Il affiche
-   `ADMIN_PASSWORD_HASH='scrypt$…'`, entre apostrophes.
-2. Éditer `/opt/pickmysupplier/deploy/.env` : coller cette ligne **avec ses
-   apostrophes** (Compose interprète les `$`), et définir `NTFY_TOPIC` avec
+1. Générer le hachage du mot de passe. Le plus simple : sur ton propre
+   ordinateur, depuis le dépôt, `python -m web.admin_password`. Alternative
+   sur le serveur (l'image contient Python) :
+   `docker compose -f deploy/docker-compose.yml exec -it web python -m web.admin_password`.
+   La commande affiche `ADMIN_PASSWORD_HASH='scrypt$…'`, entre apostrophes.
+2. Éditer `/opt/pickmysupplier/deploy/.env` : coller la ligne affichée **avec
+   ses apostrophes** (Compose interprète les `$`), et définir `NTFY_TOPIC` avec
    un sujet long et aléatoire généré sur le serveur :
    `python -c "import secrets; print('pms-' + secrets.token_urlsafe(18))"`.
    `NTFY_URL` (`https://ntfy.sh`) et `ADMIN_TIMEZONE` (`America/Toronto`) ont
