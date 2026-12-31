@@ -13,6 +13,7 @@
 	<script src="{{ static_url('vendor/htmx-2.0.4.min.js') }}" defer></script>
 	<script src="{{ static_url('vendor/echarts-5.6.0.min.js') }}" defer></script>
 	{% if not no_tracking %}<script src="{{ static_url('js/track.js') }}" defer></script>{% endif %}
+	<script src="{{ static_url('js/count_switch.js') }}" defer></script>
 	{% block scripts %}{% endblock %}
 </head>
 <body hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>

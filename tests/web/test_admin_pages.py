@@ -701,7 +701,7 @@ def test_no_track_toggle_is_on_every_admin_page(admin, path):
 	assert "<script>" not in html and "onclick" not in html, "no inline script"
 
 
-def test_admin_js_is_the_only_writer_of_pms_no_track():
+def test_no_track_js_is_the_only_writer_of_pms_no_track():
 	root = Path(__file__).resolve().parents[2] / "web"
 	writers = []
 	for path in [*root.rglob("*.js"), *root.rglob("*.html")]:
@@ -713,8 +713,8 @@ def test_admin_js_is_the_only_writer_of_pms_no_track():
 		)
 		if writes:
 			writers.append(path.relative_to(root).as_posix())
-	assert writers == ["static/js/admin.js"]
-	script = (root / "static" / "js" / "admin.js").read_text(encoding="utf-8")
+	assert writers == ["static/js/count_switch.js"]
+	script = (root / "static" / "js" / "count_switch.js").read_text(encoding="utf-8")
 	assert "pms_no_track" in script
 	assert "setItem(" in script and "removeItem(" in script
 	assert "'1'" in script, "track.js reads exactly '1'"
@@ -777,7 +777,7 @@ def test_toggle_note_is_not_a_live_region_on_load(admin):
 	html = admin.get("/admin").text
 	note = re.search(r"<span[^>]*data-no-track-note[^>]*>", html).group(0)
 	assert "aria-live" not in note
-	script = (Path(__file__).resolve().parents[2] / "web" / "static" / "js" / "admin.js").read_text(encoding="utf-8")
+	script = (Path(__file__).resolve().parents[2] / "web" / "static" / "js" / "count_switch.js").read_text(encoding="utf-8")
 	assert "setAttribute('aria-live', 'polite')" in script
 
 

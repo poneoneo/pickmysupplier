@@ -48,17 +48,6 @@ def _same_origin(request: Request) -> bool:
 	return parts.netloc.lower() == host.strip().lower()
 
 
-def _opted_out(request: Request) -> bool:
-	"""Vrai si le visiteur demande à ne pas être suivi (``DNT: 1`` ou ``Sec-GPC: 1``).
-
-	:param request: requête en cours
-	:type request: Request
-	:return: vrai si la mesure doit être ignorée
-	:rtype: bool
-	"""
-	return request.headers.get("dnt", "").strip() == "1" or request.headers.get("sec-gpc", "").strip() == "1"
-
-
 async def _read_capped(request: Request, limit: int) -> bytes | None:
 	"""Lit le corps sans dépasser ``limit`` octets.
 
@@ -94,7 +83,6 @@ async def track(request: Request) -> Response:
 	"""
 	if (
 		not _same_origin(request)
-		or _opted_out(request)
 		or is_bot(request.headers.get("user-agent"))
 		or is_admin(request)
 	):

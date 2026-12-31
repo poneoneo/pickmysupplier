@@ -16,6 +16,7 @@
 	<script src="{{ static_url('vendor/echarts-5.6.0.min.js') }}" defer></script>
 	<script src="{{ static_url('js/charts.js') }}" defer></script>
 	<script src="{{ static_url('js/admin.js') }}" defer></script>
+	<script src="{{ static_url('js/count_switch.js') }}" defer></script>
 </head>
 <body class="adm">
 	<header class="adm-top">
@@ -33,10 +34,10 @@
 					{%- endfor %}
 				</nav>
 				<p class="adm-fresh">Updated <time data-updated>just now</time> · <a href="{{ refresh_href }}">Refresh</a></p>
-				{#- Shown by admin.js, the only place that writes localStorage["pms_no_track"] (read by track.js). -#}
-				<div class="adm-notrack" data-no-track-wrap hidden>
-					<button type="button" class="adm-switch" data-no-track aria-pressed="false" aria-describedby="no-track-note"><span class="adm-switch-mark" aria-hidden="true"></span>Don't count this browser</button>
-					<span class="adm-notrack-note" id="no-track-note" data-no-track-note>This browser only.</span>
+				{#- Shown by count_switch.js, the only place that writes localStorage["pms_no_track"] (read by track.js). -#}
+				<div class="notrack" data-no-track-wrap hidden>
+					<button type="button" class="switch" data-no-track aria-pressed="false" aria-describedby="no-track-note"><span class="switch-mark" aria-hidden="true"></span>Don't count this browser</button>
+					<span class="notrack-note" id="no-track-note" data-no-track-note>This browser only.</span>
 				</div>
 				<form class="adm-logout" method="post" action="/admin/logout">
 					<input type="hidden" name="csrf_token" value="{{ csrf_token }}">

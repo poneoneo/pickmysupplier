@@ -88,8 +88,13 @@ vérifiées sur 5 largeurs ; **B retenue [décidé]** (maquette locale, non comm
 - **Une visite n'est comptée que si le navigateur exécute le script de
   mesure** (écarte presque tous les robots) ; en plus, le serveur rejette
   les agents utilisateurs de robots connus **[choix de conception]**.
-- **Ne pas mesurer** si le navigateur envoie *Do Not Track* ou *Global
-  Privacy Control* **[choix de conception]**.
+- **Tout le monde est mesuré pareil**, y compris les navigateurs qui
+  envoient *Do Not Track* ou *Global Privacy Control* **[décidé, 2026-12-30,
+  après la mise en ligne]** : le propriétaire veut voir le parcours de chaque
+  visiteur pour améliorer le site (Brave envoie GPC par défaut). La mesure
+  reste anonyme, rien n'est vendu ni partagé, et la page Help le dit
+  honnêtement et propose un interrupteur « Don't count my visits ». (Version
+  initiale : rien n'était mesuré pour ces navigateurs.)
 - Données d'une visite : page d'arrivée, **provenance en catégorie**
   (`google`, `linkedin`, `github`, `direct`, `other` — jamais l'URL
   complète du référent), type d'appareil (`desktop` / `mobile` / `tablet`,
@@ -231,9 +236,8 @@ URL qui la porte (réutiliser l'assainissement existant).
   événements reçus d'un navigateur connecté en admin sont ignorés ; et la
   page admin propose un interrupteur « Ne pas compter ce navigateur » qui
   pose un drapeau local (`localStorage`) lu par le script de mesure — utile
-  sur le téléphone ou quand la connexion admin a expiré. Les visites
-  ignorées pour *Do Not Track* / GPC ne sont pas comptées du tout (pas de
-  compteur).
+  sur le téléphone ou quand la connexion admin a expiré. Le même
+  interrupteur est proposé aux visiteurs sur la page Help.
 - Pages admin : `noindex`, `Cache-Control: no-store`.
 
 ## 8. La page admin (organisation B) [décidé]
@@ -279,7 +283,7 @@ agents de robots ; détails visuels non couverts par la maquette ; tests.
 
 ## 10. Tests attendus
 
-- Mesure : schéma validé, `Origin` exigé, limites, DNT/GPC respectés, aucune
+- Mesure : schéma validé, `Origin` exigé, limites, DNT/GPC mesurés, aucune
   IP ni texte saisi en base, robots rejetés.
 - Notifications : une par visite, regroupement au-delà de 10/h, dédoublonnage
   des incidents sur 15 min, panne ntfy sans effet sur le site, contenu des

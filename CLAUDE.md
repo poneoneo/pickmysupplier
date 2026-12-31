@@ -550,8 +550,12 @@ le numéro, relancer `python -m pytest`, puis commit.
   **Jamais stockés** : adresse IP, texte saisi (mots-clés, questions, clé
   ScrapingBee), référent complet (domaine seulement), identifiant de session
   (`pms_session`) ; la clé de client reste en mémoire. Do Not Track / Global
-  Privacy Control et le bouton « Don't count this browser » sont respectés :
-  sans identifiant de visite, aucune étape serveur n'est enregistrée.
+  Privacy Control **ne coupent plus** la mesure (choix du propriétaire le
+  2026-12-30, qui veut le parcours de chaque visiteur ; Brave envoie GPC par
+  défaut) : la page Help le dit et propose l'interrupteur « Don't count my
+  visits » (`web/static/js/count_switch.js`, le même que « Don't count this
+  browser » de l'admin, seul à écrire `localStorage.pms_no_track`). Sans
+  identifiant de visite, aucune étape serveur n'est enregistrée.
   Journal d'accès d'Uvicorn désactivé (`--no-access-log` dans le
   `Dockerfile`) pour tenir la promesse « aucune IP » (Caddy n'a pas de
   directive `log`, donc ne journalise pas les requêtes) ; un échec de
