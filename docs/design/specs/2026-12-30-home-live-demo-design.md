@@ -51,12 +51,17 @@ informe a un équivalent texte : la couleur n'est jamais seule.
 | Rôle | Valeur |
 |---|---|
 | Bleu nuit (marque, boutons, curseur) | `#15296b` |
-| Rouge (meilleur achat **uniquement**) | `#d1125a` |
-| Jaune (économie **uniquement**) | `#ffd60a` |
+| Rouge (le meilleur achat) | `#d1125a` |
+| Jaune (l'économie) | `#ffd60a` |
 | Encre (titres, chiffres) | `#0d1836` |
 | Texte / texte discret | `#2c3752` / `#485370` |
 | Fond / traits | `#f1f4f9` / `#d3dae8` |
 | Seconde moitié des titres | `#4a66b8` |
+
+Dans la démo et sur les autres pages, le rouge ne désigne que le meilleur achat
+et le jaune que l'économie. Seules exceptions, sur l'accueil et comme dans la
+maquette : « Find them. » et le bouton principal en rouge ; le bouton et « Start
+here. » de la bande finale en jaune.
 
 Contrastes mesurés : texte discret sur blanc 7,6:1 ; encre sur jaune 12,4:1 ;
 bleu des titres sur le fond 4,9:1. Le rouge sur jaune (3,8:1) ne sert qu'à un
