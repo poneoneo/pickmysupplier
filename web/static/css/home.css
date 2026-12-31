@@ -114,9 +114,9 @@ a:hover > .chevron, a:hover > h3 > .chevron { transform: translateX(3px); }
 
 /* Tables: the demo's and the answer's */
 .sheet { overflow: hidden; border: 1px solid var(--border); border-radius: 2px; }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px 18px; border-bottom: 1px solid var(--hairline); }
+.sheet-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding: 17px 18px; border-bottom: 1px solid var(--hairline); }
 .sheet-head h2, .sheet-head h3 { margin: 0; font-family: inherit; font-size: 1.8125rem; font-stretch: normal; font-weight: 600; line-height: 1.47; letter-spacing: -0.015em; white-space: nowrap; }
-.sheet-head span { color: var(--body); font-size: 1.25rem; }
+.sheet-head span { white-space: nowrap; color: var(--body); font-size: 1.25rem; }
 .home-main th { padding: 11px 12px; border-bottom: 1px solid var(--hairline); color: var(--body); font-size: 1.25rem; font-weight: 400; text-align: left; }
 .home-main td { padding: 12px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
 .home-main tr:last-child td { border-bottom: 0; }
@@ -213,7 +213,11 @@ tr.best .mark, .legend .best .mark { border-color: var(--red); }
 
 @media (min-width: 961px) and (max-width: 1279px) {
 	.demo-body { grid-template-columns: minmax(0, 1fr); }
+}
+/* No room beside the table, but enough under it for two columns: chart on the left, the rest on the right */
+@media (min-width: 640px) and (max-width: 1279px) {
 	.side { grid-template-columns: 1fr 1fr; }
+	.side .box:first-child { grid-row: span 2; }
 }
 
 @media (max-width: 960px) {
@@ -253,7 +257,7 @@ tr.best .mark, .legend .best .mark { border-color: var(--red); }
 	.home-main th { font-size: 1.125rem; }
 	.demo th:nth-child(n + 3), .demo td:nth-child(n + 3) { display: none; }
 	.demo th:first-child, .demo td:first-child { padding-left: 12px; }
-	.demo th.n { white-space: nowrap; }
+	.demo .n { width: 1%; white-space: nowrap; } /* the rest goes to the names */
 	.who { gap: 11px; white-space: normal; }
 	.who .mark { width: 40px; height: 40px; }
 	.price { font-size: 1.375rem; }
@@ -272,7 +276,7 @@ tr.best .mark, .legend .best .mark { border-color: var(--red); }
 	.page { font-size: 1.1875rem; }
 	.dot { width: 30px; height: 30px; }
 	.answer .sheet { letter-spacing: -0.025em; }
-	.answer th, .answer td { padding-inline: 5px; font-size: 1.125rem; white-space: normal; }
+	.answer th, .answer td { padding-inline: 5px; font-size: 1.125rem; }
 	.answer td:nth-child(2) { font-size: 1.1875rem; }
 	.answer th:last-child, .answer td:last-child { padding-right: 12px; }
 	.home-main .known { grid-template-columns: 1fr; }
@@ -283,13 +287,14 @@ tr.best .mark, .legend .best .mark { border-color: var(--red); }
 
 @media (max-width: 380px) {
 	.demo-body { padding: 8px; }
-	.demo th:first-child, .demo td:first-child { padding-left: 9px; }
+	.demo th:first-child, .demo td:first-child { padding-inline: 9px 4px; }
 	.demo .n { padding-inline: 4px 9px; }
 	.who .mark { width: 32px; height: 32px; }
 	.answer th:nth-child(3), .answer td:nth-child(3) { display: none; }
 }
 @media (max-width: 340px) {
 	.demo-top { gap: 8px; padding: 0 10px; }
+	.who { gap: 8px; }
 	.price { font-size: 1.25rem; }
 	.answer th:nth-child(4), .answer td:nth-child(4) { display: none; }
 }
