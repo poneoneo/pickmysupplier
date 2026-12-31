@@ -554,7 +554,12 @@ le numéro, relancer `python -m pytest`, puis commit.
   sans identifiant de visite, aucune étape serveur n'est enregistrée.
   Journal d'accès d'Uvicorn désactivé (`--no-access-log` dans le
   `Dockerfile`) pour tenir la promesse « aucune IP » (Caddy n'a pas de
-  directive `log`, donc ne journalise pas les requêtes) ; un échec de
+  directive `log`, donc ne journalise pas les requêtes). Piège trouvé en
+  production : `sourcing_intel_cli/__init__.py` importait Streamlit pour
+  lire `st.secrets` quand une clé manque (toujours le cas sur le VPS), et
+  Streamlit réinstalle ses propres journaux sur `uvicorn.access`, ce qui
+  rallumait le journal d'accès malgré l'option ; le repli `st.secrets` ne
+  s'active plus que si Streamlit est déjà chargé (`streamlit run`). Un échec de
   question en langage naturel n'est journalisé que par son type
   d'exception. `POST /t` a aussi un budget global de 3000 événements/min
   (au pire une panne de mesure, jamais un disque plein) et ignore les
