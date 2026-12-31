@@ -168,3 +168,33 @@ h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
 .job-status progress { width: 100%; max-width: 32rem; accent-color: var(--accent); }
 .new-offers { display: inline-block; margin: 0 0 0.5rem; padding: 0.15rem 0.6rem; border-radius: 999px; background: #ccfbf1; color: var(--accent); font-size: 0.85rem; }
 .job-table:has(#offer-rows:empty) { display: none; }
+
+/* "Don't count this browser" */
+.notrack { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.notrack[hidden] { display: none; }
+.switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	font: inherit;
+	font-size: 0.8125rem;
+	font-weight: 500;
+	padding: 0.3rem 0.7rem 0.3rem 0.45rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: #fff;
+	color: var(--text);
+	cursor: pointer;
+	text-align: left;
+}
+.switch:hover { border-color: var(--text-secondary); }
+.switch:disabled { cursor: not-allowed; color: var(--text-secondary); }
+.switch-mark { position: relative; width: 26px; height: 15px; border-radius: 8px; background: #cbd5e1; flex: none; transition: background 0.15s; }
+.switch-mark::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.switch[aria-pressed="true"] { border-color: var(--accent); background: #f0fdfa; }
+.switch[aria-pressed="true"] .switch-mark { background: var(--accent); }
+.switch[aria-pressed="true"] .switch-mark::after { transform: translateX(11px); }
+.notrack-note { color: var(--text-secondary); font-size: 0.78rem; }
+@media (prefers-reduced-motion: reduce) {
+	.switch-mark, .switch-mark::after { transition: none; }
+}

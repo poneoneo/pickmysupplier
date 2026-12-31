@@ -41,6 +41,12 @@
 <p>Not ready to spend credits? <a href="/explore?dataset=example">Open the free example</a>.</p>
 
 <h2>6. Privacy</h2>
-<p>This site measures its audience anonymously: which pages and features are used, for how long, and where visitors come from (the referring site only) and a device category (mobile, tablet or desktop, from the screen width). It sets no advertising cookie, stores no IP address, and keeps no text you type. Measurement data is kept for 90 days. If your browser sends Do Not Track or Global Privacy Control, nothing is measured.</p>
+<p>This site measures its audience anonymously: which pages and features are used, for how long, and where visitors come from (the referring site only) and a device category (mobile, tablet or desktop, from the screen width). It sets no advertising cookie, stores no IP address, keeps no text you type, and never sells or shares this data. Measurement data is kept for 90 days.</p>
+<p>To leave your visits out, use the switch below. It applies to this browser only.</p>
+{#- Shown by count_switch.js, the only place that writes localStorage["pms_no_track"] (read by track.js). -#}
+<div class="notrack" data-no-track-wrap hidden>
+	<button type="button" class="switch" data-no-track aria-pressed="false" aria-describedby="no-track-note"><span class="switch-mark" aria-hidden="true"></span>Don't count my visits</button>
+	<span class="notrack-note" id="no-track-note" data-no-track-note>This browser only.</span>
+</div>
 </article>
 {% endblock %}

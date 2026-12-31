@@ -1,6 +1,6 @@
 // Anonymous audience measurement: page views, visible time and feature steps, sent to POST /t.
 // Nothing is stored except a random visit id (sessionStorage) and a "started" flag; no cookie.
-// Off when the browser sends Do Not Track / Global Privacy Control, or localStorage.pms_no_track === "1".
+// Off only when localStorage.pms_no_track === "1" (the "Don't count" switch, see count_switch.js).
 (function () {
 	'use strict';
 	try {
@@ -14,10 +14,6 @@
 		var ONCE_STEPS = { opened: 1, changed: 1, form_opened: 1 };
 
 		function optedOut() {
-			try {
-				if (navigator.doNotTrack === '1' || window.doNotTrack === '1') { return true; }
-				if (navigator.globalPrivacyControl === true) { return true; }
-			} catch (e) { /* ignore */ }
 			try {
 				if (window.localStorage.getItem('pms_no_track') === '1') { return true; }
 			} catch (e) { /* storage unavailable: keep measuring */ }

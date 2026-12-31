@@ -61,13 +61,23 @@ def test_explore_page_carries_its_features(client) -> None:
 def test_help_has_the_privacy_paragraph(client) -> None:
 	html = client.get("/help").text
 	assert "90 days" in html
-	assert "Do Not Track" in html
-	assert "Global Privacy Control" in html
+	assert "never sells or shares" in html
+	# The page no longer promises that DNT / GPC stop the measurement: everyone is measured.
+	assert "Do Not Track" not in html
+	assert "Global Privacy Control" not in html
+
+
+def test_help_offers_the_dont_count_switch(client) -> None:
+	html = client.get("/help").text
+	assert "data-no-track-wrap hidden" in html
+	assert "Don't count my visits" in html
+	assert re.search(r'src="/static/js/count_switch\.js\?v=[0-9a-f]{10}"', html)
 
 
 def test_script_contract() -> None:
-	for needle in ("X-Visit-Id", "doNotTrack", "globalPrivacyControl", "pms_no_track", "sendBeacon"):
+	for needle in ("X-Visit-Id", "pms_no_track", "sendBeacon"):
 		assert needle in SCRIPT, needle
+	assert "doNotTrack" not in SCRIPT and "globalPrivacyControl" not in SCRIPT
 
 
 def test_script_stores_nothing_but_the_visit_keys() -> None:

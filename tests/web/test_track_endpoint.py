@@ -108,12 +108,19 @@ def test_no_origin_and_no_fetch_site_is_ignored(client, tracked):
 	assert rows(store, "SELECT * FROM visits") == []
 
 
-@pytest.mark.parametrize("headers", [{"DNT": "1"}, {"Sec-GPC": "1"}, {"User-Agent": "Googlebot/2.1"}])
-def test_dnt_gpc_and_bots_are_ignored(client, tracked, headers):
+def test_bots_are_ignored(client, tracked):
 	store, notifier = tracked
-	assert send(client, [START], headers).status_code == 204
+	assert send(client, [START], {"User-Agent": "Googlebot/2.1"}).status_code == 204
 	assert rows(store, "SELECT * FROM visits") == []
 	assert notifier.visits == []
+
+
+@pytest.mark.parametrize("headers", [{"DNT": "1"}, {"Sec-GPC": "1"}])
+def test_dnt_and_gpc_browsers_are_measured(client, tracked, headers):
+	store, notifier = tracked
+	assert send(client, [START], headers).status_code == 204
+	assert len(rows(store, "SELECT * FROM visits")) == 1
+	assert len(notifier.visits) == 1
 
 
 def test_admin_session_is_not_tracked(app, client, tracked, monkeypatch):

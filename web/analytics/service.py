@@ -172,9 +172,8 @@ class Analytics:
 	def server_step(self, visit_id: str | None, feature: str, step: str) -> None:
 		"""Enregistre une étape observée par le serveur, seulement pour une visite valide et connue.
 
-		Sans identifiant valide (visiteur qui a refusé la mesure : Do Not Track, Global
-		Privacy Control, navigateur exclu), ou si la visite n'a pas de ligne ``visits``,
-		rien n'est stocké.
+		Sans identifiant valide (navigateur exclu par l'interrupteur « Don't count »),
+		ou si la visite n'a pas de ligne ``visits``, rien n'est stocké.
 
 		:param visit_id: identifiant de visite (``X-Visit-Id``), ou ``None``
 		:type visit_id: str | None
