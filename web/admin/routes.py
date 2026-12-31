@@ -46,7 +46,8 @@ class _Reader:
 	"""Runs dashboard queries on one connection; a failed query gives its default and marks the read as partial."""
 
 	def __init__(self, conn: sqlite3.Connection | None) -> None:
-		"""
+		"""Wrap the connection of one request.
+
 		:param conn: read-only connection, or ``None`` when the database could not be opened
 		:type conn: sqlite3.Connection | None
 		"""
@@ -132,10 +133,21 @@ def _render_view(request: Request, view: str, template: str, period: str, now: f
 		period_label=display.PERIOD_LABELS[period],
 		range_label=_range_label(period, now, tz),
 		refresh_href=f"{path}?period={period}",
-		rendered_at=int(now),
 		heading=next(label for key, _p, label in VIEWS if key == view),
+		unavailable=display.UNAVAILABLE,
 		**context,
 	)
+
+
+def _top_shares(rows: list[tuple[str, int]]) -> list[dict]:
+	"""The ``TOP_PAGES`` most viewed pages, each with its share of **all** page views.
+
+	:param rows: ``queries.top_pages`` rows, descending
+	:type rows: list[tuple[str, int]]
+	:return: ``display.shares`` items, at most ``TOP_PAGES``
+	:rtype: list[dict]
+	"""
+	return display.shares(rows, display.PAGE_LABELS)[:TOP_PAGES]
 
 
 def _visits_chart(reader: _Reader, period: str, now: float, tz: ZoneInfo) -> dict | None:
@@ -174,7 +186,7 @@ def _status(reader: _Reader, overview: dict | None, tz: ZoneInfo) -> dict:
 	if overview is None or not reader.ok:
 		return {
 			"level": "unknown",
-			"text": "The analytics database could not be read: the figures below are missing, not zero.",
+			"text": f"{display.UNAVAILABLE} The figures below are missing, not zero.",
 		}
 	alert = overview.get("status")
 	if alert is None:
@@ -303,7 +315,7 @@ def _last_visits(rows: list[dict], tz: ZoneInfo) -> list[dict]:
 		{
 			"time": display.format_time(r["started"], tz),
 			"landing": r["landing"],
-			"device": r["device"],
+			"device": display.DEVICE_LABELS.get(r["device"], r["device"]),
 			"referrer": display.REFERRER_LABELS.get(r["referrer"], r["referrer"]),
 			"pages": r["pages"],
 			"visible": display.format_duration(r["visible_ms"]),
@@ -332,7 +344,7 @@ def overview_page(request: Request, period: str | None = None) -> HTMLResponse:
 		visits_chart = _visits_chart(reader, period, now, tz)
 		incidents = _incidents(reader.get(queries.incident_groups, [], period, now), tz)
 		features = _features(reader.get(queries.features_table, [], period, now))
-		pages = display.shares(reader.get(queries.top_pages, [], period, now)[:TOP_PAGES], display.PAGE_LABELS)
+		pages = _top_shares(reader.get(queries.top_pages, [], period, now))
 		referrers = display.shares(reader.get(queries.referrers, [], period, now), display.REFERRER_LABELS)
 	finally:
 		if reader.conn is not None:
@@ -343,6 +355,7 @@ def overview_page(request: Request, period: str | None = None) -> HTMLResponse:
 		"admin_overview.html",
 		period,
 		now,
+		db_ok=reader.ok,
 		status=_status(reader, overview, tz),
 		readings=_readings(overview),
 		visits_chart=visits_chart,
@@ -374,7 +387,7 @@ def visits_page(request: Request, period: str | None = None) -> HTMLResponse:
 		landing = display.shares(reader.get(queries.landing_pages, [], period, now), display.PAGE_LABELS)
 		pages = display.shares(reader.get(queries.top_pages, [], period, now), display.PAGE_LABELS)
 		referrers = display.shares(reader.get(queries.referrers, [], period, now), display.REFERRER_LABELS)
-		devices = display.shares(reader.get(queries.devices, [], period, now))
+		devices = display.shares(reader.get(queries.devices, [], period, now), display.DEVICE_LABELS)
 		last_visits = _last_visits(reader.get(queries.recent_visits, [], period, now, LAST_VISITS), tz)
 	finally:
 		if reader.conn is not None:

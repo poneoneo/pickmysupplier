@@ -424,3 +424,12 @@ def test_visit_durations_empty_period_and_no_tables(conn):
 	bare = sqlite3.connect(":memory:")
 	assert queries.visit_durations(bare, "7d", NOW) == []
 	bare.close()
+
+
+def test_overview_bounds_match_the_chart(conn):
+	add_visit(conn, 1, NOW)  # fin de période : incluse
+	add_visit(conn, 2, NOW - 7 * DAY)  # début de période : période courante seulement
+	add_visit(conn, 3, NOW - 14 * DAY)  # début de la période précédente
+	result = queries.overview(conn, "7d", NOW)
+	assert result["visits"] == 2 == sum(n for _, n in queries.visits_per_day(conn, "7d", NOW, TORONTO))
+	assert result["visits_prev"] == 1

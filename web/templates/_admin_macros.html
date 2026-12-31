@@ -9,8 +9,19 @@
 <p class="adm-empty">{{ text }}</p>
 {%- endmacro %}
 
-{% macro ranked(rows, empty_text) -%}
-{% if rows %}
+{% macro unavailable(text) -%}
+<p class="adm-empty adm-unavailable">{{ text }}</p>
+{%- endmacro %}
+
+{#- Explains the dashed incident markers; shown only when the chart has some. -#}
+{% macro legend(chart) -%}
+{% if chart.option.series[0].markLine and chart.option.series[0].markLine.data %}<p class="adm-legend"><span class="adm-key adm-key-error"></span>error <span class="adm-key adm-key-warning"></span>warning <span class="adm-key adm-key-info"></span>deploy</p>{% endif %}
+{%- endmacro %}
+
+{#- Ranked list; when the database is unreadable, says so instead of an empty state. -#}
+{% macro ranked(rows, empty_text, db_ok, unavailable_text) -%}
+{% if not db_ok %}{{ unavailable(unavailable_text) }}
+{% elif rows %}
 <ul class="adm-ranked">
 	{%- for r in rows %}
 	<li>

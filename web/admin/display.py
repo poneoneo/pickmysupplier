@@ -37,6 +37,10 @@ FEATURE_LABELS = {
 
 PAGE_LABELS = {"/": "/ (home)"}
 
+DEVICE_LABELS = {"desktop": "Desktop", "mobile": "Mobile", "tablet": "Tablet"}
+
+UNAVAILABLE = "Unavailable: the analytics database could not be read."
+
 REFERRER_LABELS = {
 	"google": "Google",
 	"linkedin": "LinkedIn",

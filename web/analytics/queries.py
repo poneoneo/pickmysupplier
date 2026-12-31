@@ -110,23 +110,6 @@ def _window(period: str, now: float) -> tuple[float, float, float]:
 	return now - 2 * length, now - length, now
 
 
-def _visit_count(conn: sqlite3.Connection, start: float, end: float) -> int:
-	"""Nombre de visites commencées dans [start, end[.
-
-	:param conn: connexion SQLite
-	:type conn: sqlite3.Connection
-	:param start: début (inclus)
-	:type start: float
-	:param end: fin (exclue)
-	:type end: float
-	:return: nombre de visites
-	:rtype: int
-	"""
-	return conn.execute(
-		"SELECT COUNT(*) FROM visits WHERE started >= ? AND started < ?", (start, end)
-	).fetchone()[0]
-
-
 def _event_count(
 	conn: sqlite3.Connection,
 	feature: str,
@@ -266,6 +249,8 @@ def overview(conn: sqlite3.Connection, period: str, now: float) -> dict:
 	:rtype: dict
 	"""
 	prev_start, start, end = _window(period, now)
+	# Période courante [start, end] (comme les graphiques et les listes), précédente [prev_start, start[ :
+	# une visite n'est jamais comptée dans les deux.
 	result = _overview_block(conn, start, end, closed_end=True)
 	previous = _overview_block(conn, prev_start, start, closed_end=False)
 	result["visits_prev"] = previous["visits"]

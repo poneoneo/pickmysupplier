@@ -186,10 +186,19 @@ def test_broken_database_renders_empty_states(client, store, tmp_path, path):
 	service.set_analytics(service.Analytics(AnalyticsStore(broken), Notifier(topic=None)))
 	response = client.get(path)
 	assert response.status_code == 200
-	assert "could not be read" in response.text
-	assert "No visits in this period yet" in response.text
-	assert "0 %" not in response.text
-	assert "No error or warning in the last 24 hours" not in response.text, "no data must not read as all good"
+	html = response.text
+	assert "could not be read" in html
+	assert html.count("Unavailable: the analytics database could not be read.") >= 5, "every block says so"
+	for empty in (
+		"No visits in this period yet",
+		"No errors or warnings in this period",
+		"No feature used in this period yet",
+		"No page views in this period yet",
+		"No error or warning in the last 24 hours",
+	):
+		assert empty not in html, f"missing data must not read as zero or all good: {empty}"
+	assert "0 %" not in html
+	assert "chart-data" not in html
 
 
 def test_admin_connection_is_read_only(store):
@@ -272,7 +281,32 @@ def test_visits_view_shows_every_block(admin, store):
 	assert durations["series"][0]["data"] == [1, 1, 1, 1, 1]
 	for title in ("Landing pages", "Pages viewed", "Where visitors come from", "Devices", "Last 50 visits"):
 		assert title in html
-	assert "mobile" in html
+	assert "Mobile" in html and "Desktop" in html
+	assert 'class="adm-legend"' in html, "incident markers are explained on the Visits chart too"
+
+
+def test_page_shares_use_every_page_not_only_the_top():
+	rows = [(f"/p{i}", 1) for i in range(10)]
+	shown = admin_routes._top_shares(rows)
+	assert len(shown) == admin_routes.TOP_PAGES
+	assert shown[0]["share"] == "10 %", "share of all 10 views, not of the 6 shown"
+
+
+def test_overview_visits_equal_the_chart_sum_at_the_window_edges(admin, store):
+	conn = store.connect()
+	for n, started in [(1, NOW), (2, NOW - 7 * DAY), (3, NOW - 14 * DAY)]:
+		conn.execute(
+			"INSERT INTO visits (id, started, last_seen, landing, referrer, device, visible_ms) VALUES (?,?,?,?,?,?,?)",
+			(_v(n), started, started, "/", "direct", "desktop", 1000),
+		)
+	conn.commit()
+	conn.close()
+	html = admin.get("/admin?period=7d").text
+	option = _charts(html)[0]["option"]
+	assert sum(option["series"][0]["data"]) == 2
+	readings = re.search(r'<div class="adm-readings">.*?</section>', html, re.S).group(0)
+	assert re.search(r'adm-reading-value num">2<', readings), "the figure equals the chart's sum"
+	assert "▲ 100 %" in readings, "the visit on the boundary counts in the current window only (2 vs 1)"
 
 
 def test_last_visits_table_has_no_ip_and_formatted_rows(admin, store):

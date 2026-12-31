@@ -31,7 +31,7 @@
 					<a href="{{ p.href }}"{% if p.current %} aria-current="true"{% endif %}>{{ p.label }}</a>
 					{%- endfor %}
 				</nav>
-				<p class="adm-fresh">Updated <time data-rendered="{{ rendered_at }}">just now</time> · <a href="{{ refresh_href }}">Refresh</a></p>
+				<p class="adm-fresh">Updated <time data-updated>just now</time> · <a href="{{ refresh_href }}">Refresh</a></p>
 				<form class="adm-logout" method="post" action="/admin/logout">
 					<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 					<button type="submit">Log out</button>

@@ -6,15 +6,17 @@
 <div class="adm-lead">
 	<section class="adm-block adm-chart-block" aria-labelledby="visits-title">
 		{{ m.head("Visits per " ~ ("hour" if period == "24h" else "day"), "Incidents sit on the same timeline, so a drop can be explained at a glance.", "visits-title") }}
-		{% if visits_chart %}
+		{% if not db_ok %}{{ m.unavailable(unavailable) }}
+		{% elif visits_chart %}
 		{% with chart = visits_chart %}{% include "_chart.html" %}{% endwith %}
-		{% if visits_chart.option.series[0].markLine.data %}<p class="adm-legend"><span class="adm-key adm-key-error"></span>error <span class="adm-key adm-key-warning"></span>warning <span class="adm-key adm-key-info"></span>deploy</p>{% endif %}
+		{{ m.legend(visits_chart) }}
 		{% else %}{{ m.empty("No visits in this period yet.") }}{% endif %}
 	</section>
 
 	<section class="adm-block adm-figures" aria-labelledby="figures-title">
 		{{ m.head("Key figures", "Each figure is compared with the previous " ~ period_label ~ ".", "figures-title") }}
-		{% if readings %}
+		{% if not db_ok or not readings %}{{ m.unavailable(unavailable) }}
+		{% else %}
 		<div class="adm-readings">
 			{%- for r in readings %}
 			<div class="adm-reading">
@@ -27,14 +29,15 @@
 			</div>
 			{%- endfor %}
 		</div>
-		{% else %}{{ m.empty("Figures unavailable: the analytics database could not be read.") }}{% endif %}
+		{% endif %}
 	</section>
 </div>
 
 <div class="adm-grid">
 	<section class="adm-block" aria-labelledby="incidents-title">
 		{{ m.head("Recent incidents", "Errors and warnings of the period; a repeated error appears once, open ones first.", "incidents-title") }}
-		{% if incidents %}
+		{% if not db_ok %}{{ m.unavailable(unavailable) }}
+		{% elif incidents %}
 		<ul class="adm-incidents">
 			{%- for i in incidents %}
 			<li>
@@ -49,7 +52,8 @@
 
 	<section class="adm-block" aria-labelledby="time-title">
 		{{ m.head("Where time goes", "Average time per feature, and the share of visitors who leave before getting a result.", "time-title") }}
-		{% if features %}
+		{% if not db_ok %}{{ m.unavailable(unavailable) }}
+		{% elif features %}
 		<div class="adm-scroll">
 			<table class="adm-table">
 				<thead><tr><th scope="col">Feature</th><th scope="col">Average time</th><th scope="col" class="r">Visitors</th><th scope="col" class="r">Abandon</th></tr></thead>
@@ -72,11 +76,11 @@
 <div class="adm-grid">
 	<section class="adm-block" aria-labelledby="pages-title">
 		{{ m.head("Most viewed pages", "Page views of the period, every visit counted.", "pages-title") }}
-		{{ m.ranked(pages, "No page views in this period yet.") }}
+		{{ m.ranked(pages, "No page views in this period yet.", db_ok, unavailable) }}
 	</section>
 	<section class="adm-block" aria-labelledby="ref-title">
 		{{ m.head("Where visitors come from", "Visits by the kind of site they came from; the full address is never stored.", "ref-title") }}
-		{{ m.ranked(referrers, "No visits in this period yet.") }}
+		{{ m.ranked(referrers, "No visits in this period yet.", db_ok, unavailable) }}
 	</section>
 </div>
 {% endblock %}
