@@ -15,6 +15,7 @@ ever run.
 from __future__ import annotations
 
 import json
+import re
 
 import pandas as pd
 from groq import Groq
@@ -65,6 +66,11 @@ the question doesn't ask for a specific count.
 column (e.g. several countries), use ONE filter with op "in" and a list \
 value — never add one "==" filter per value, that would require a single \
 cell to equal several different values at once and match nothing.
+- A kind of product named in the question ("phone cases", "mugs") is a filter \
+too, next to the others: \
+{{"column": "product_name", "op": "contains", "value": "phone case"}}, in the \
+singular. For several kinds, use ONE filter with a list value. The words \
+"products", "offers", "deals" and "suppliers" alone name no kind.
 - "certifications" can hold several names per product: for products having \
 ANY of several, use one "in" filter; for products having ALL of them, use \
 one "==" filter per name (the only column where that is allowed).
@@ -79,6 +85,9 @@ Available columns (name: dtype):
 # Holds a comma-separated list ("FDA,CE"): a filter value is compared with each
 # entry, or a search for "CE" would miss every product certified CE and FDA.
 CERTIFICATIONS = "certifications"
+
+# Searched word by word, singular or plural: "phone cases" finds "Case for iPhone".
+PRODUCT_NAMES = ("product_name", "short_name")
 
 
 def split_certifications(value: object) -> list[str]:
@@ -174,6 +183,42 @@ def _contains_any(series: pd.Series, values: list) -> pd.Series:
 	return mask
 
 
+def _singular(word: str) -> str:
+	"""Cut an English plural ending so the word matches both forms.
+
+	:param word: One lowercase word.
+	:return: The part shared by the singular and the plural.
+	"""
+	if len(word) <= 3 or word.endswith("ss"):
+		return word
+	if word.endswith("ies"):
+		return word[:-3]
+	if word.endswith(("sses", "ches", "shes", "xes")):
+		return word[:-2]
+	return word.removesuffix("s")
+
+
+def _names_product(series: pd.Series, values: list) -> pd.Series:
+	"""Match the product names holding all the words of at least one value.
+
+	:param series: A product name column.
+	:param values: Kinds of product; nulls are skipped, and a value without
+		any word is searched as it is.
+	:return: A boolean mask.
+	"""
+	names = series.fillna("").astype(str).str.casefold()
+	mask = pd.Series(False, index=series.index)
+	for value in values:
+		if value is None:
+			continue
+		text = str(value).casefold()
+		found = pd.Series(True, index=series.index)
+		for word in [_singular(w) for w in re.findall(r"\w+", text)] or [text]:
+			found &= names.str.contains(word, regex=False)
+		mask |= found
+	return mask
+
+
 def _has_certifications(series: pd.Series, values: list) -> pd.Series:
 	"""Match the rows holding at least one of the values.
 
@@ -202,6 +247,11 @@ _CERTIFICATION_OPS = {
 	"in": lambda series, value: _has_certifications(series, value if isinstance(value, list) else [value]),
 }
 
+_PRODUCT_NAME_OPS = {
+	"contains": lambda series, value: _names_product(series, value if isinstance(value, list) else [value]),
+	"!=": lambda series, value: ~_names_product(series, value if isinstance(value, list) else [value]),
+}
+
 _FILTER_OPS = {
 	"==": lambda series, value: series == value,
 	"!=": lambda series, value: series != value,
@@ -224,7 +274,9 @@ def _merge_same_column_equality_filters(filters: list[dict]) -> list[dict]:
 	The model sometimes emits exactly that (e.g. one filter per country
 	instead of a single `in` filter) when the real intent is "any of
 	these" — OR, not AND. Certifications are left alone: a product can hold
-	several, so two of them really mean both.
+	several, so two of them really mean both. Product names are merged for
+	any of `==`, `in` and `contains`: a listing is one kind of product, and
+	nobody types a full title, so these all mean "contains".
 
 	:param filters: The spec's raw `filters` list (already dict-filtered).
 	:return: An equivalent filter list with same-column `==` filters merged.
@@ -233,8 +285,11 @@ def _merge_same_column_equality_filters(filters: list[dict]) -> list[dict]:
 
 	equality_values_by_column: dict[str, list] = defaultdict(list)
 	other_filters = []
+	kinds: list = []
 	for f in filters:
-		if f.get("op") == "==" and f.get("column") != CERTIFICATIONS:
+		if f.get("column") in PRODUCT_NAMES and f.get("op") in ("==", "in", "contains"):
+			kinds += f["value"] if isinstance(f["value"], list) else [f["value"]]
+		elif f.get("op") == "==" and f.get("column") != CERTIFICATIONS:
 			equality_values_by_column[f.get("column")].append(f.get("value"))
 		else:
 			other_filters.append(f)
@@ -245,6 +300,8 @@ def _merge_same_column_equality_filters(filters: list[dict]) -> list[dict]:
 		else {"column": col, "op": "in", "value": values}
 		for col, values in equality_values_by_column.items()
 	]
+	if kinds:
+		merged.insert(0, {"column": PRODUCT_NAMES[0], "op": "contains", "value": kinds if len(kinds) > 1 else kinds[0]})
 	return merged + other_filters
 
 
@@ -269,7 +326,13 @@ def _run_filters(df: pd.DataFrame, spec: dict) -> tuple[pd.DataFrame, list[dict]
 	]
 	applied = []
 	for f in _merge_same_column_equality_filters(usable):
-		ops = {**_FILTER_OPS, **_CERTIFICATION_OPS} if f["column"] == CERTIFICATIONS else _FILTER_OPS
+		ops = _FILTER_OPS
+		if f["column"] == CERTIFICATIONS:
+			ops = {**_FILTER_OPS, **_CERTIFICATION_OPS}
+		elif f["column"] in PRODUCT_NAMES:
+			ops = {**_FILTER_OPS, **_PRODUCT_NAME_OPS}
+			# The full title first: the shortened one lacks words.
+			f = {**f, "column": next(name for name in PRODUCT_NAMES if name in df.columns)}
 		try:
 			df = df[ops[f["op"]](df[f["column"]], f["value"])]
 		except (TypeError, ValueError):

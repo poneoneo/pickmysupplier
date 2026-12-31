@@ -388,3 +388,71 @@ class TestCertifications:
 	def test_empty_value_means_no_certification(self):
 		assert self._rows(("==", "")) == [4, 5]
 		assert self._rows(("!=", "")) == [0, 1, 2, 3, 6]
+
+
+class TestProductNameFilter:
+	DF = pd.DataFrame({
+		"product_name": [
+			"Phone Case - model 1", "Shockproof Case for iPhone 15", "Solar Power Bank 20000mAh",
+			"Glass Coffee Mug", "Smart Watch", "Rechargeable Battery Pack",
+		],
+		"short_name": ["Phone Case", "Shockproof Case", "Power Bank", "Mug", "Watch", "Battery"],
+	})
+
+	def _names(self, value, op="contains", column="product_name"):
+		spec = {"filters": [{"column": column, "op": op, "value": value}]}
+		return [name.split(" - ")[0] for name in apply_query_spec(self.DF, spec)["product_name"]]
+
+	def test_plural_finds_the_singular(self):
+		assert self._names("phone cases") == ["Phone Case", "Shockproof Case for iPhone 15"]
+		assert self._names("glasses") == ["Glass Coffee Mug"]
+		assert self._names("watches") == ["Smart Watch"]
+		assert self._names("batteries") == ["Rechargeable Battery Pack"]
+
+	def test_every_word_is_needed(self):
+		assert self._names("phone watch") == []
+
+	def test_any_product_of_a_list(self):
+		assert self._names(["power banks", "mugs"]) == ["Solar Power Bank 20000mAh", "Glass Coffee Mug"]
+
+	def test_one_filter_per_product_means_any_of_them(self):
+		filters = [{"column": "product_name", "op": "contains", "value": v} for v in ("power bank", "mug")]
+		assert len(apply_query_spec(self.DF, {"filters": filters})) == 2
+
+	def test_an_empty_list_of_products_filters_nothing(self):
+		assert len(self._names([])) == len(self.DF)
+
+	def test_excluded_product(self):
+		assert "Phone Case" not in self._names("phone cases", op="!=")
+		assert len(self._names("phone cases", op="!=")) == 4
+
+	def test_only_the_shortened_name_exists(self):
+		spec = {"filters": [{"column": "short_name", "op": "contains", "value": "mugs"}]}
+		assert len(apply_query_spec(self.DF[["short_name"]], spec)) == 1
+
+	def test_exact_operators_search_the_name_too(self):
+		"""Nobody types a full listing title: "is phone case" would match nothing."""
+		assert self._names("phone case", op="==") == self._names("phone case")
+		assert self._names(["smart watch"], op="in") == ["Smart Watch"]
+
+	def test_shortened_name_searches_the_full_title(self):
+		assert self._names("iphone case", column="short_name") == ["Shockproof Case for iPhone 15"]
+
+	def test_a_value_without_words_stays_literal(self):
+		assert self._names("(") == []
+		assert self._names("-") == ["Phone Case"]
+
+	def test_missing_name_never_matches(self):
+		df = pd.DataFrame({"product_name": ["nano light", None]})
+		spec = {"filters": [{"column": "product_name", "op": "contains", "value": "nan"}]}
+		assert list(apply_query_spec(df, spec)["product_name"]) == ["nano light"]
+
+
+@patch("sourcing_intel_cli.nl_search.GROQ_API_KEY", "x")
+@patch("sourcing_intel_cli.nl_search.Groq")
+def test_prompt_asks_for_a_product_name_filter(groq):
+	create = groq.return_value.chat.completions.create
+	create.return_value.choices[0].message.content = "{}"
+	build_query_spec("Which phone cases cost under $120?", TestProductNameFilter.DF)
+	prompt = create.call_args.kwargs["messages"][0]["content"]
+	assert '{"column": "product_name", "op": "contains", "value": "phone case"}' in prompt
