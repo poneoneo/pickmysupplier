@@ -111,3 +111,21 @@ def test_concurrent_first_beacons_only_one_new(tmp_path):
 		th.join()
 	assert results.count(True) == 1
 	s.close()
+
+
+def test_visits_started_index_exists(tmp_path):
+	s = AnalyticsStore(tmp_path / "a.sqlite")
+	s.start_visit("a" * 32, "/", "direct", "desktop")
+	assert _rows(s, "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_visits_started'") == [
+		("idx_visits_started",)
+	]
+	s.close()
+
+
+def test_visit_exists(tmp_path):
+	s = AnalyticsStore(tmp_path / "a.sqlite")
+	assert s.visit_exists("a" * 32) is False
+	s.start_visit("a" * 32, "/", "direct", "desktop")
+	assert s.visit_exists("a" * 32) is True
+	assert s.visit_exists("b" * 32) is False
+	s.close()

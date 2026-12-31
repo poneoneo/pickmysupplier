@@ -117,7 +117,8 @@ async def lifespan(app: FastAPI):
 	"""Record the start, then run the Home chart warm-up and the hourly purge in the background.
 
 	On shutdown, running searches are not waited for: a restart interrupts
-	them (their pages already stored stay in the visitor's database).
+	them (their pages already stored stay in the visitor's database). The
+	analytics store is closed last, without ever raising.
 	"""
 	await asyncio.to_thread(get_analytics().incident, "app_started", "info", "app", "Application started")
 	app.state.warm_task = asyncio.create_task(_warm_in_background())
@@ -126,6 +127,10 @@ async def lifespan(app: FastAPI):
 	app.state.warm_task.cancel()
 	app.state.purge_task.cancel()
 	search_routes.job_manager.shutdown(wait=False)
+	try:
+		get_analytics().close()
+	except Exception as error:  # noqa: BLE001
+		logger.warning("Analytics close failed: {}", type(error).__name__)
 
 
 def create_app(*, secret_key: str | None = None) -> FastAPI:

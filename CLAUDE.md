@@ -552,6 +552,13 @@ le numéro, relancer `python -m pytest`, puis commit.
   (`pms_session`) ; la clé de client reste en mémoire. Do Not Track / Global
   Privacy Control et le bouton « Don't count this browser » sont respectés :
   sans identifiant de visite, aucune étape serveur n'est enregistrée.
+  Journal d'accès d'Uvicorn désactivé (`--no-access-log` dans le
+  `Dockerfile`) pour tenir la promesse « aucune IP » (Caddy n'a pas de
+  directive `log`, donc ne journalise pas les requêtes) ; un échec de
+  question en langage naturel n'est journalisé que par son type
+  d'exception. `POST /t` a aussi un budget global de 3000 événements/min
+  (au pire une panne de mesure, jamais un disque plein) et ignore les
+  événements d'une visite inconnue (sans `start`).
   Rétention de **90 jours**. Notifications ntfy : une par visite, résumé
   horaire au-delà de 10 visites par heure, le même incident au plus une fois
   par 15 minutes, `error`/`warning` notifiés, `info` jamais, délai d'envoi 5 s.

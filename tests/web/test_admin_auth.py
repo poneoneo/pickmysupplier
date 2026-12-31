@@ -256,6 +256,18 @@ def test_logout_revokes_copies_of_the_cookie_but_not_other_logins(app, client_a,
 	assert client_b.get("/admin", follow_redirects=False).status_code == 200, "another login is untouched"
 
 
+def test_second_login_revokes_the_first_login_id(app, client, configured):
+	from fastapi.testclient import TestClient
+
+	login(client)
+	first = TestClient(app)
+	first.cookies.set("pms_session", client.cookies.get("pms_session"))
+	assert first.get("/admin", follow_redirects=False).status_code == 200
+	login(client)
+	assert client.get("/admin", follow_redirects=False).status_code == 200
+	assert first.get("/admin", follow_redirects=False).status_code == 303, "the old login id is forgotten"
+
+
 def test_restart_signs_the_admin_out(client, configured, monkeypatch):
 	login(client)
 	assert client.get("/admin", follow_redirects=False).status_code == 200

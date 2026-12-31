@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS incidents (
 	fingerprint TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_visits_last_seen ON visits(last_seen);
+CREATE INDEX IF NOT EXISTS idx_visits_started ON visits(started);
 CREATE INDEX IF NOT EXISTS idx_page_views_at ON page_views(at);
 CREATE INDEX IF NOT EXISTS idx_page_views_visit ON page_views(visit_id, path);
 CREATE INDEX IF NOT EXISTS idx_feature_events_at ON feature_events(at);
@@ -124,6 +125,18 @@ class AnalyticsStore:
 			)
 			== 1
 		)
+
+	def visit_exists(self, visit_id: str) -> bool:
+		"""Vrai si la visite a déjà une ligne dans ``visits``.
+
+		:param visit_id: identifiant de visite
+		:type visit_id: str
+		:return: vrai si la visite est connue
+		:rtype: bool
+		"""
+		with self._lock:
+			conn = self._open()
+			return conn.execute("SELECT 1 FROM visits WHERE id = ?", (visit_id,)).fetchone() is not None
 
 	def page_view(self, visit_id: str, path: str) -> None:
 		"""Enregistre une page vue et met à jour `last_seen`.

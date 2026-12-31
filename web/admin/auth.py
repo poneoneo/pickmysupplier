@@ -220,6 +220,8 @@ def _grant_admin(request: Request, encoded: str) -> None:
 	:rtype: None
 	"""
 	login_id = secrets.token_urlsafe(16)
+	# A new login in the same session revokes the previous one (and its cookie copies).
+	active_logins.discard(request.session.get("admin_id"))
 	active_logins.add(login_id)
 	request.session["admin_at"] = _now()
 	request.session["admin_v"] = _hash_tag(_secret(request), encoded)

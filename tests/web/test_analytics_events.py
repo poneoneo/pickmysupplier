@@ -122,3 +122,29 @@ def test_is_bot():
 	assert is_bot(None) is True
 	assert is_bot("") is True
 	assert is_bot("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36") is False
+
+
+@pytest.mark.parametrize(
+	"user_agent",
+	[
+		"Mozilla/5.0 (Linux; Android 10; CUBOT X30) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (Linux; Android 12; CUBOT_KINGKONG_7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (Linux; Android 13; Cubot Note 30) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+	],
+)
+def test_cubot_phones_are_not_bots(user_agent):
+	assert is_bot(user_agent) is False
+
+
+@pytest.mark.parametrize(
+	"user_agent",
+	[
+		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+		"Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+		"SomeBot/1.0",
+		"Mozilla/5.0 (compatible; PetalBot; +https://webmaster.petalsearch.com/site/petalbot)",
+		"a bot",
+	],
+)
+def test_named_bots_are_bots(user_agent):
+	assert is_bot(user_agent) is True

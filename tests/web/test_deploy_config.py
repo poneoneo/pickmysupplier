@@ -123,6 +123,7 @@ def test_dockerfile_cmd_is_valid_exec_form_json() -> None:
 	args = json.loads(cmd[len("CMD "):])
 	assert args[:4] == ["python", "-m", "uvicorn", "web.main:app"]
 	assert "--proxy-headers" in args
+	assert "--no-access-log" in args, "the access log would write visitor IPs and query strings"
 
 
 def test_caddy_waits_for_healthy_web() -> None:
@@ -181,3 +182,4 @@ def test_ignore_rule_does_not_hide_the_source_package() -> None:
 
 	assert ignored("analytics/analytics.sqlite")
 	assert not ignored("web/analytics/x.py")
+

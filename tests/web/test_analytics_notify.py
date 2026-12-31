@@ -211,3 +211,26 @@ def test_full_queue_drops_without_blocking() -> None:
 	assert n._dropped > 0
 	gate.set()
 	n.drain(3)
+
+
+def test_worker_that_fails_to_start_is_retried(monkeypatch) -> None:
+	from types import SimpleNamespace
+
+	from web.analytics import notify
+
+	n, rec, _ = make()
+	starts: list[int] = []
+
+	class FlakyThread(threading.Thread):
+		def start(self) -> None:
+			starts.append(1)
+			if len(starts) == 1:
+				raise RuntimeError("can't start new thread")
+			super().start()
+
+	monkeypatch.setattr(notify, "threading", SimpleNamespace(Thread=FlakyThread))
+	n.visit("/", "desktop", "google")
+	n.visit("/help", "mobile", "direct")
+	n.drain(2)
+	assert len(starts) == 2
+	assert len(rec.calls) == 2, "the queued message is sent once a worker finally starts"

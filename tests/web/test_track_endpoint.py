@@ -40,6 +40,7 @@ def tracked(tmp_path, monkeypatch):
 	"""Analytics on a temporary database with a fake notifier, and fresh limiters."""
 	monkeypatch.setattr(analytics_routes, "visit_limiter", SlidingWindowLimiter(120, 60))
 	monkeypatch.setattr(analytics_routes, "client_limiter", SlidingWindowLimiter(600, 60))
+	monkeypatch.setattr(analytics_routes, "global_limiter", SlidingWindowLimiter(3000, 60))
 	store = AnalyticsStore(tmp_path / "test-analytics" / "analytics.sqlite")
 	notifier = FakeNotifier()
 	previous = service.get_analytics()
@@ -140,6 +141,8 @@ def test_admin_session_is_not_tracked(app, client, tracked, monkeypatch):
 
 def test_the_121st_event_of_a_visit_in_a_minute_is_ignored(client, tracked):
 	store, _ = tracked
+	store.start_visit(VID, "/", "direct", "desktop")
+	store.start_visit("c" * 32, "/", "direct", "desktop")
 	step = {"t": "step", "f": "help", "s": "opened"}
 	for _ in range(6):
 		assert send(client, [step] * 20).status_code == 204
@@ -153,10 +156,62 @@ def test_the_121st_event_of_a_visit_in_a_minute_is_ignored(client, tracked):
 def test_client_limit_spans_visits(client, tracked, monkeypatch):
 	store, _ = tracked
 	monkeypatch.setattr(analytics_routes, "client_limiter", SlidingWindowLimiter(3, 60))
+	store.start_visit("1" * 32, "/", "direct", "desktop")
+	store.start_visit("2" * 32, "/", "direct", "desktop")
 	step = {"t": "step", "f": "help", "s": "opened"}
 	send(client, [step, step], visit_id="1" * 32)
 	send(client, [step, step], visit_id="2" * 32)
 	assert rows(store, "SELECT COUNT(*) FROM feature_events") == [(3,)]
+
+
+def test_global_budget_caps_writes_across_visits_and_clients(client, tracked, monkeypatch):
+	store, _ = tracked
+	monkeypatch.setattr(analytics_routes, "global_limiter", SlidingWindowLimiter(5, 60))
+	clients = iter(range(1000))
+	monkeypatch.setattr(analytics_routes, "client_key", lambda host: f"198.51.100.{next(clients)}")
+	for n in range(10):
+		visit_id = f"{n:032x}"
+		assert send(client, [START, {"t": "view", "path": "/explore"}], visit_id=visit_id).status_code == 204
+	assert rows(store, "SELECT COUNT(*) FROM visits") == [(3,)]
+	assert rows(store, "SELECT COUNT(*) FROM page_views") == [(2,)]
+	assert len(analytics_routes.visit_limiter._hits) == 3, "a full global budget is checked before any other key"
+	assert len(analytics_routes.client_limiter._hits) == 3
+
+
+def test_global_budget_is_3000_events_a_minute():
+	assert analytics_routes.EVENTS_PER_MINUTE_OVERALL == 3000
+	assert analytics_routes.global_limiter.limit == 3000
+	assert analytics_routes.global_limiter.window_seconds == 60
+
+
+def test_events_of_an_unknown_visit_are_not_stored(client, tracked):
+	store, _ = tracked
+	orphans = [
+		{"t": "view", "path": "/explore"},
+		{"t": "beat", "path": "/explore", "ms": 5000},
+		{"t": "step", "f": "help", "s": "opened"},
+	]
+	assert send(client, orphans, visit_id="e" * 32).status_code == 204
+	assert rows(store, "SELECT COUNT(*) FROM page_views") == [(0,)]
+	assert rows(store, "SELECT COUNT(*) FROM feature_events") == [(0,)]
+	assert rows(store, "SELECT COUNT(*) FROM visits") == [(0,)]
+
+
+def test_shutdown_closes_the_analytics_store(app, tracked, monkeypatch):
+	closed: list[int] = []
+	monkeypatch.setattr(service.get_analytics(), "close", lambda: closed.append(1))
+	with TestClient(app):
+		assert closed == []
+	assert closed == [1]
+
+
+def test_shutdown_survives_a_failing_close(app, tracked, monkeypatch):
+	def broken() -> None:
+		raise RuntimeError("disk gone")
+
+	monkeypatch.setattr(service.get_analytics(), "close", broken)
+	with TestClient(app):
+		pass
 
 
 def test_oversized_or_invalid_body_is_ignored(client, tracked):
@@ -204,6 +259,7 @@ def test_startup_records_app_started(app, tracked):
 def test_broken_database_never_breaks_the_site(app, tmp_path, monkeypatch):
 	monkeypatch.setattr(analytics_routes, "visit_limiter", SlidingWindowLimiter(120, 60))
 	monkeypatch.setattr(analytics_routes, "client_limiter", SlidingWindowLimiter(600, 60))
+	monkeypatch.setattr(analytics_routes, "global_limiter", SlidingWindowLimiter(3000, 60))
 	blocker = tmp_path / "blocker"
 	blocker.write_text("a file, not a folder")
 	previous = service.get_analytics()

@@ -16,7 +16,11 @@ router = APIRouter()
 
 EVENTS_PER_VISIT_PER_MINUTE = 120
 EVENTS_PER_CLIENT_PER_MINUTE = 600
+# Budget d'écriture de tout le site : au pire une panne de mesure, jamais un disque plein.
+EVENTS_PER_MINUTE_OVERALL = 3000
+_GLOBAL_KEY = "all"
 
+global_limiter = SlidingWindowLimiter(EVENTS_PER_MINUTE_OVERALL, 60)
 visit_limiter = SlidingWindowLimiter(EVENTS_PER_VISIT_PER_MINUTE, 60)
 client_limiter = SlidingWindowLimiter(EVENTS_PER_CLIENT_PER_MINUTE, 60)
 
@@ -103,7 +107,9 @@ async def track(request: Request) -> Response:
 	accepted: list[dict] = []
 	limited = False
 	for event in beacon.events:
-		if acquire_all([(visit_limiter, beacon.visit_id), (client_limiter, client)]) is not None:
+		# Budget global d'abord : une fois plein, aucune clé de visite ou de client n'est créée.
+		checks = [(global_limiter, _GLOBAL_KEY), (visit_limiter, beacon.visit_id), (client_limiter, client)]
+		if acquire_all(checks) is not None:
 			limited = True
 			break
 		accepted.append(event)

@@ -136,6 +136,9 @@ class Analytics:
 	def handle_beacon(self, beacon: Beacon) -> None:
 		"""Enregistre un lot d'événements validé ; notifie une visite nouvelle.
 
+		``view``, ``beat`` et ``step`` d'une visite sans ligne ``visits`` (pas de
+		``start`` reçu, ou visite purgée) sont ignorés : aucune ligne orpheline.
+
 		:param beacon: lot validé par ``parse_beacon``
 		:type beacon: Beacon
 		:return: None
@@ -143,12 +146,19 @@ class Analytics:
 		"""
 		try:
 			visit_id = beacon.visit_id
+			known: bool | None = None
 			for event in beacon.events:
 				kind = event["t"]
 				if kind == "start":
 					if self._store.start_visit(visit_id, event["path"], event["ref"], event["dev"]):
 						self._notifier.visit(event["path"], event["dev"], event["ref"])
-				elif kind == "view":
+					known = True
+					continue
+				if known is None:
+					known = self._store.visit_exists(visit_id)
+				if not known:
+					continue
+				if kind == "view":
 					self._store.page_view(visit_id, event["path"])
 				elif kind == "beat":
 					ms = self._visible_allowance(visit_id, event["ms"])
@@ -160,10 +170,11 @@ class Analytics:
 			self._failed("handle_beacon", error)
 
 	def server_step(self, visit_id: str | None, feature: str, step: str) -> None:
-		"""Enregistre une étape observée par le serveur, seulement si la requête porte une visite valide.
+		"""Enregistre une étape observée par le serveur, seulement pour une visite valide et connue.
 
 		Sans identifiant valide (visiteur qui a refusé la mesure : Do Not Track, Global
-		Privacy Control, navigateur exclu), rien n'est stocké.
+		Privacy Control, navigateur exclu), ou si la visite n'a pas de ligne ``visits``,
+		rien n'est stocké.
 
 		:param visit_id: identifiant de visite (``X-Visit-Id``), ou ``None``
 		:type visit_id: str | None
@@ -176,6 +187,8 @@ class Analytics:
 		"""
 		try:
 			if not (isinstance(visit_id, str) and _VISIT_ID.fullmatch(visit_id)):
+				return
+			if not self._store.visit_exists(visit_id):
 				return
 			self._store.feature_step(visit_id, feature, step)
 		except Exception as error:  # noqa: BLE001

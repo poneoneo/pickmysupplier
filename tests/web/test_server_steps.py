@@ -65,6 +65,12 @@ def jobs(monkeypatch, scraper):
 	assert not [t for t in threading.enumerate() if t.name.startswith("scrape-job")]
 
 
+@pytest.fixture(autouse=True)
+def known_visit(_isolated_analytics):
+	"""The visit ``VID`` exists: server steps of an unknown visit are dropped."""
+	service.get_analytics()._store.start_visit(VID, "/", "direct", "desktop")
+
+
 def _rows(sql: str) -> list[tuple]:
 	conn = service.get_analytics()._store.connect()
 	try:

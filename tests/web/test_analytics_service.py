@@ -95,6 +95,7 @@ def test_visible_time_is_capped_per_visit(parts):
 
 def test_server_step_is_stored_only_with_a_valid_visit_id(parts):
 	analytics, store, _, _ = parts
+	store.start_visit(VID, "/", "direct", "desktop")
 	analytics.server_step(VID, "search", "done")
 	analytics.server_step("not-a-visit", "search", "done")
 	analytics.server_step(None, "search", "blocked")
@@ -228,3 +229,30 @@ def test_the_hourly_loop_also_runs_the_analytics_pass(monkeypatch):
 
 	asyncio.run(once())
 	assert calls == ["sessions", "analytics"]
+
+
+def test_events_of_an_unknown_visit_are_dropped(parts):
+	analytics, store, _, _ = parts
+	analytics.handle_beacon(
+		Beacon(
+			VID,
+			[
+				{"t": "view", "path": "/"},
+				{"t": "beat", "path": "/", "ms": 5000},
+				{"t": "step", "f": "help", "s": "opened"},
+			],
+		)
+	)
+	analytics.server_step(VID, "search", "done")
+	assert rows(store, "SELECT COUNT(*) FROM page_views") == [(0,)]
+	assert rows(store, "SELECT COUNT(*) FROM feature_events") == [(0,)]
+	assert rows(store, "SELECT COUNT(*) FROM visits") == [(0,)]
+
+
+def test_events_after_a_start_in_the_same_beacon_are_kept(parts):
+	analytics, store, _, _ = parts
+	start = {"t": "start", "path": "/", "ref": "direct", "dev": "desktop"}
+	analytics.handle_beacon(Beacon(VID, [start, {"t": "step", "f": "help", "s": "opened"}]))
+	analytics.handle_beacon(Beacon(VID, [{"t": "view", "path": "/help"}]))
+	assert rows(store, "SELECT feature, step FROM feature_events") == [("help", "opened")]
+	assert rows(store, "SELECT path FROM page_views") == [("/help",)]

@@ -237,8 +237,10 @@ class Notifier:
 					self._dropped += 1
 					return
 				if self._worker is None:
-					self._worker = threading.Thread(target=self._run, daemon=True)
-					self._worker.start()
+					# Retenu seulement une fois démarré : un échec de start() laisse le prochain envoi réessayer.
+					worker = threading.Thread(target=self._run, daemon=True)
+					worker.start()
+					self._worker = worker
 		except Exception as error:  # noqa: BLE001
 			logger.warning("ntfy enqueue failed: {}", type(error).__name__)
 

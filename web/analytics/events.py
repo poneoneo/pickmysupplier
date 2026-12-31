@@ -42,8 +42,10 @@ MAX_BODY = 4096
 MAX_EVENTS = 20
 
 _VISIT_ID = re.compile(r"[0-9a-f]{32}")
+# « bot » en fin de mot ou suivi de « / » (Googlebot/2.1, PetalBot;, a bot) ;
+# pas « CUBOT » (marque de téléphones) ni un mot qui contient « bot » au milieu.
 _BOT = re.compile(
-	r"bot|crawl|spider|slurp|headless|lighthouse|curl|wget|python-requests|httpx",
+	r"(?<!cu)bot\b|bot/|crawl|spider|slurp|headless|lighthouse|curl|wget|python-requests|httpx",
 	re.IGNORECASE,
 )
 

@@ -106,3 +106,23 @@ def test_record_evicts_idle_keys(monkeypatch):
 )
 def test_client_key(host, key):
 	assert client_key(host) == key
+
+
+def test_idle_key_scan_runs_at_most_once_per_second(monkeypatch):
+	t = [0.0]
+	monkeypatch.setattr(SlidingWindowLimiter, "MAX_KEYS", 5)
+	lim = SlidingWindowLimiter(1, 60, clock=lambda: t[0])
+	scans: list[float] = []
+	real_scan = lim._scan_idle
+
+	def counting_scan(now: float) -> None:
+		scans.append(now)
+		real_scan(now)
+
+	monkeypatch.setattr(lim, "_scan_idle", counting_scan)
+	for i in range(50):
+		lim.record(f"live{i}")
+	assert len(scans) == 1, "a crowd of live keys is not rescanned on every call"
+	t[0] = 1.5
+	lim.record("later")
+	assert len(scans) == 2

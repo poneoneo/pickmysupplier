@@ -43,5 +43,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 
 # Commande : le site FastAPI. Un seul worker : les sessions
 # visiteur vivent en mémoire du processus.
+# --no-access-log : le journal d'accès d'Uvicorn écrirait l'IP réelle et les
+# paramètres d'URL de chaque visiteur (promesse de la page Help : aucune IP).
 CMD ["python", "-m", "uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8000", \
-	"--proxy-headers", "--forwarded-allow-ips=*"]
+	"--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log"]

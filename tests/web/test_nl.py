@@ -93,6 +93,27 @@ def test_groq_failure_is_generic(client, failing_spec):
 	assert "The search failed" in r.text and "Traceback" not in r.text and "secret internal" not in r.text
 
 
+def test_failure_log_holds_no_question_text(client, monkeypatch):
+	from loguru import logger
+
+	question = "cheapest suppliers secretquestion42"
+
+	def boom(q, df):
+		raise ValueError(f"could not parse {q}")
+
+	monkeypatch.setattr(nl, "build_query_spec", boom)
+	lines: list[str] = []
+	sink = logger.add(lines.append, level="DEBUG", format="{level}|{message}")
+	try:
+		r = _ask(client, question)
+	finally:
+		logger.remove(sink)
+	assert "The search failed" in r.text
+	assert lines, "the failure is still logged"
+	assert not [line for line in lines if "secretquestion42" in line]
+	assert any("ValueError" in line for line in lines)
+
+
 def test_empty_spec_says_not_understood(client, monkeypatch):
 	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: {"filters": [], "columns": []})
 	assert "I didn't understand that question" in _ask(client, "blah").text

@@ -149,7 +149,8 @@ def ask(
 	try:
 		return _answer(reply, ctx, df, query, chart, visit_id_of(request))
 	except Exception as error:  # noqa: BLE001
-		logger.exception("Natural-language search failed")
+		# Type only: an exception message (or its traceback) can quote the typed question.
+		logger.warning("Natural-language search failed: {}", type(error).__name__)
 		get_analytics().incident("nl_failed", "error", "nl_question", f"A question failed ({type(error).__name__})")
 		return reply(
 			message="The search failed. Try rephrasing your question, or try again later if the problem persists.",
