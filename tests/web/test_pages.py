@@ -32,6 +32,12 @@ def test_home_says_what_a_live_search_cannot_see(client):
 		assert field in only
 
 
+def test_home_does_not_promise_fields_that_can_be_missing(client):
+	always, sometimes = client.get("/").text.split("In every live search", 1)[1].split("Sometimes empty", 1)
+	for field in ("Minimum order", "Units sold"):
+		assert field not in always and field in sometimes
+
+
 def test_question_example_is_what_explore_answers(client):
 	"""The written example must stay true to the dataset and to Explore's own wording."""
 	html = unescape(client.get("/").text)
@@ -44,12 +50,13 @@ def test_question_example_is_what_explore_answers(client):
 		],
 		"sort_by": "min_price",
 		"ascending": True,
-		"limit": 10,
+		"limit": None,
 		"columns": ["supplier_name", "min_price", "review_score", "minimum_to_order"],
 	}
 	answer = html.split("Your question", 1)[1].split("Know what’s missing", 1)[0]
 	for phrase in describe_query_spec(df, spec):
 		assert f">{phrase}<" in answer
+	assert "limit" not in answer
 	rows = apply_query_spec(df, spec)
 	assert f"{len(rows)} offers match" in answer
 	for _, row in rows.iterrows():

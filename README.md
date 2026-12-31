@@ -217,7 +217,7 @@ reachable from the top navigation.
 - **Ask in plain English**: a question, the filters the site understood, and
   the resulting table.
 - **Know what's missing**: the fields every live search fills, the ones that
-  can be empty (reviews), and the ones only the example dataset has
+  can be empty (reviews, minimum order, units sold), and the ones only the example dataset has
   (certifications, product / shipping / supplier service ratings).
 
 ### 🔍 Explore

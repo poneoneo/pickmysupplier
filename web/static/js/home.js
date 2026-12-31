@@ -23,8 +23,18 @@
 	const middle = $('#mid');
 	const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-	function showPick(selector, offer) {
+	// Red wins: an offer that is both the best buy and the cheapest shows as the best buy.
+	function kindOf(offer, quantity, state) {
+		if (offer.moq > quantity) { return 'closed'; }
+		if (offer.id === state.best_buy) { return 'best'; }
+		return offer.id === state.cheapest || offer.id === state.best_rated ? 'pick' : 'open';
+	}
+
+	const setMark = (node, kind) => node.querySelector('use').setAttribute('href', `#mark-${kind}`);
+
+	function showPick(selector, offer, kind) {
 		const card = $(selector);
+		setMark(card, kind);
 		card.querySelector('b').textContent = offer.supplier;
 		card.querySelector('.v').textContent = money(offer.price);
 		card.querySelector('.d').textContent = `Rated ${offer.rating.toFixed(1)}, ${units(offer.moq)} minimum`;
@@ -73,16 +83,14 @@
 
 	function showSquares(quantity, state) {
 		offers.forEach((offer) => {
-			let kind = 'open';
-			if (offer.moq > quantity) { kind = 'closed'; }
-			else if (offer.id === state.best_buy) { kind = 'best'; }
-			else if (offer.id === state.cheapest || offer.id === state.best_rated) { kind = 'pick'; }
+			const kind = kindOf(offer, quantity, state);
 			const row = rows.get(offer.id);
 			if (row.className === kind) { return; }
 			const tile = tiles.get(offer.id);
 			row.className = kind;
 			tile.className = `tile ${kind}`;
-			[row, tile].forEach((node) => node.querySelector('use').setAttribute('href', `#mark-${kind}`));
+			setMark(row, kind);
+			setMark(tile, kind);
 			row.querySelector('.meaning').textContent = meaning[kind];
 			dots.get(offer.id).setAttribute('class', kind);
 		});
@@ -90,7 +98,7 @@
 
 	function render(slide) {
 		const quantity = Number(input.value);
-		const state = states.findLast((s) => s.from <= quantity);
+		const state = states.filter((s) => s.from <= quantity).pop();
 		const next = states.find((s) => s.from > quantity);
 		const at = (quantity - input.min) / (input.max - input.min);
 		input.style.setProperty('--filled', `calc(26px + ${at} * (100% - 52px))`);
@@ -99,8 +107,9 @@
 		ticks.forEach((tick) => tick.classList.toggle('on', Number(tick.dataset.quantity) <= quantity));
 		showCount(quantity, next);
 		showSaving(quantity, state, next);
-		showPick('#pick-cheapest', offers[state.cheapest]);
-		showPick('#pick-rated', offers[state.best_rated]);
+		[['#pick-cheapest', state.cheapest], ['#pick-rated', state.best_rated]].forEach(([card, id]) => {
+			showPick(card, offers[id], kindOf(offers[id], quantity, state));
+		});
 		orderRows(quantity, slide);
 		showSquares(quantity, state);
 		// Same scale as plot_y in home.html
@@ -117,8 +126,9 @@
 		input.dispatchEvent(new Event('change', { bubbles: true }));
 	}));
 
-	$('#slide').hidden = false;
+	// The slider only appears once a first drawing has worked.
 	render(false);
+	$('#slide').hidden = false;
 	// On reload or Back, the browser may put the last quantity back after this script ran.
 	window.addEventListener('pageshow', () => render(false));
 })();

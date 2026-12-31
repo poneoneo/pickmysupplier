@@ -215,3 +215,35 @@ def test_demo_is_measured_once_per_page(browser, site):
 	sent = "".join(page.evaluate("sent"))
 	assert sent.count('"home_demo"') == 2 and '"shown"' in sent and '"changed"' in sent
 	page.context.close()
+
+
+def test_slider_stays_hidden_if_the_script_fails(browser, site):
+	page = open_home(browser, site)
+	page.add_init_script("Number.prototype.toLocaleString = () => { throw new Error('broken'); }")
+	page.reload()
+	assert not page.is_visible("#q") and page.inner_text("#qv") == "20 units"
+	page.context.close()
+
+
+def test_slider_works_in_older_browsers(browser, site):
+	page = open_home(browser, site)
+	page.add_init_script("delete Array.prototype.findLast; delete Array.prototype.at;")
+	page.reload()
+	set_quantity(page, 100)
+	assert page.inner_text("#pick-saving .v") == "$6,198"
+	page.context.close()
+
+
+def test_slider_is_drawn_in_high_contrast_mode(browser, site):
+	"""Windows removes backgrounds there, and the slider is made of nothing else."""
+	page = open_home(browser, site, forced_colors="active")
+	assert page.eval_on_selector("#q", "q => getComputedStyle(q).forcedColorAdjust") == "none"
+	page.context.close()
+
+
+def test_cheapest_card_turns_red_when_it_is_the_best_buy(page):
+	square = "#pick-cheapest use"
+	assert page.get_attribute(square, "href") == "#mark-pick"
+	set_quantity(page, 50)
+	assert page.get_attribute(square, "href") == "#mark-best"
+	assert page.get_attribute("#pick-rated use", "href") == "#mark-pick"

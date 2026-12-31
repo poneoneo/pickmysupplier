@@ -138,7 +138,7 @@ a:hover > .chevron, a:hover > h3 > .chevron { transform: translateX(3px); }
 
 /* The white square needs its outline, so every square has one */
 .choice .mark, .who .mark, .legend .mark { border: 1px solid var(--accent); }
-tr.best .mark, .legend .best .mark { border-color: var(--red); }
+tr.best .mark, .legend .best .mark, .choice:has([href="#mark-best"]) .mark { border-color: var(--red); }
 .saving .mark { border: 0; }
 
 .side { display: grid; gap: 12px; align-content: start; }
@@ -195,13 +195,12 @@ tr.best .mark, .legend .best .mark { border-color: var(--red); }
 .answer { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 22px; align-items: start; }
 .answer td:nth-child(2) { font-size: 1.5625rem; font-weight: 600; letter-spacing: -0.02em; }
 
-.home-main .known { display: grid; grid-template-columns: 1.5fr 1fr 1.2fr; padding: 0; }
+.home-main .known { display: grid; grid-template-columns: repeat(3, 1fr); padding: 0; }
 .known > div { padding: 26px 28px; }
 .known > div + div { border-left: 1px solid var(--border); }
 .known h3 { margin-bottom: 4px; }
 .known p { margin: 0 0 16px; color: var(--body); font-size: 1.25rem; }
 .known ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
-.known .full ul { grid-template-columns: 1.3fr 1fr; }
 .known .absent { background: var(--fill); }
 
 .closing { margin-top: 140px; padding: 110px 32px; background: var(--accent); color: #fff; text-align: center; }
@@ -281,7 +280,6 @@ tr.best .mark, .legend .best .mark { border-color: var(--red); }
 	.answer th:last-child, .answer td:last-child { padding-right: 12px; }
 	.home-main .known { grid-template-columns: 1fr; }
 	.known > div + div { border-top: 1px solid var(--border); border-left: 0; }
-	.known .full ul { grid-template-columns: 1fr; }
 	.closing { padding-inline: 16px; }
 }
 
@@ -297,6 +295,15 @@ tr.best .mark, .legend .best .mark { border-color: var(--red); }
 	.who { gap: 8px; }
 	.price { font-size: 1.25rem; }
 	.answer th:nth-child(4), .answer td:nth-child(4) { display: none; }
+}
+
+/* High contrast (Windows) removes backgrounds, and the slider is made of nothing else */
+@media (forced-colors: active) {
+	#q, .rated i { forced-color-adjust: none; }
+	#q::-webkit-slider-runnable-track { background: CanvasText; }
+	#q::-moz-range-track { background: CanvasText; }
+	#q::-webkit-slider-thumb { border: 2px solid CanvasText; }
+	#q::-moz-range-thumb { border: 2px solid CanvasText; }
 }
 
 @media (prefers-reduced-motion: reduce) {

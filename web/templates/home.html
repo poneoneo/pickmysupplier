@@ -61,7 +61,7 @@
 						</div>
 						{% for id, title, offer in [("pick-cheapest", "Cheapest", view.cheapest), ("pick-rated", "Best rated", view.best_rated)] %}
 						<div class="choice" id="{{ id }}">
-							{{ mark("pick") }}
+							{{ mark(view.tiles[offer.id][1]) }}
 							<small>{{ title }}</small>
 							<b>{{ offer.supplier }}</b>
 							<div class="v">{{ money(offer.price) }}</div>
@@ -152,7 +152,7 @@
 	<div class="panel answer">
 		<div>
 			<div class="bubble"><small>Your question</small>Which phone cases cost under $120 and are rated 4 or more?</div>
-			<div class="bubble"><small>What the site understood</small><div class="chips"><span>product contains phone case</span><span>price &lt; 120</span><span>rating ≥ 4</span><span>cheapest first</span><span>limit 10</span></div></div>
+			<div class="bubble"><small>What the site understood</small><div class="chips"><span>product contains phone case</span><span>price &lt; 120</span><span>rating ≥ 4</span><span>cheapest first</span></div></div>
 		</div>
 		<div class="sheet">
 			<div class="sheet-head"><h3>2 offers match</h3> <span>out of 8</span></div>
@@ -173,15 +173,15 @@
 		<p>A live search does not fill every field. The site says what is there, what is partly empty, and what a live search cannot see, instead of showing a zero.</p>
 	</div>
 	<div class="panel known">
-		<div class="full">
+		<div>
 			<h3>In every live search</h3>
 			<p>Read from the public results page.</p>
-			<ul><li>Lowest and highest price</li><li>Minimum order</li><li>Units sold</li><li>Supplier country</li><li>Years as a supplier</li><li>Verified badge</li></ul>
+			<ul><li>Lowest and highest price</li><li>Supplier country</li><li>Years as a supplier</li><li>Verified badge</li></ul>
 		</div>
 		<div>
 			<h3>Sometimes empty</h3>
-			<p>New products have no reviews yet. They stay in the list, marked as unrated.</p>
-			<ul><li>Review score</li><li>Number of reviews</li></ul>
+			<p>New products have no reviews yet, and some offers give no quantities. They stay in the list.</p>
+			<ul><li>Review score</li><li>Number of reviews</li><li>Minimum order</li><li>Units sold</li></ul>
 		</div>
 		<div class="absent">
 			<h3>In the example only</h3>
