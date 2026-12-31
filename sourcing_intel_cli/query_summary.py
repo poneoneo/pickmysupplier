@@ -74,7 +74,10 @@ def _filter_phrase(item: dict) -> str:
 	:rtype: str
 	"""
 	column, op, raw = item["column"], item["op"], item["value"]
+	if op == "!=" and column in FLAG_COLUMNS and raw in (0, 1):
+		op, raw = "==", not raw
 	values = [_value(column, op, v) for v in (raw if isinstance(raw, list) else [raw]) if v is not None]
+	values = list(dict.fromkeys(values))
 	text = " or ".join([", ".join(values[:-1]), values[-1]] if len(values) > 1 else values) or "(empty)"
 	return f"{_label(column)} {_OPS[op]} {text}"
 
@@ -94,18 +97,19 @@ def describe_query_spec(df: pd.DataFrame, spec: dict) -> list[str]:
 	phrases = [_filter_phrase(item) for item in applied_filters(df, spec)]
 
 	sort_by = spec.get("sort_by")
-	is_sorted = isinstance(sort_by, str) and sort_by in df.columns
-	if is_sorted:
+	is_ranked = False
+	if isinstance(sort_by, str) and sort_by in df.columns:
 		ascending = bool(spec.get("ascending", True))
-		if not pd.api.types.is_numeric_dtype(df[sort_by]):
-			phrases.append(f"sorted by {_label(sort_by)}")
+		is_ranked = pd.api.types.is_numeric_dtype(df[sort_by])
+		if not is_ranked:
+			phrases.append(f"sorted by {_label(sort_by)}{'' if ascending else ', Z to A'}")
 		elif sort_by == "min_price" and ascending:
 			phrases.append("cheapest first")
 		else:
 			phrases.append(f"{_label(sort_by)}, {'lowest' if ascending else 'highest'} first")
 
 	limit = spec.get("limit")
-	if isinstance(limit, int) and limit > 0:
+	if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
 		keep = spec.get("keep")
-		phrases.append(f"{limit} {keep}" if is_sorted and keep in ("highest", "lowest") else f"limit {limit}")
+		phrases.append(f"{limit} {keep}" if is_ranked and keep in ("highest", "lowest") else f"limit {limit}")
 	return phrases

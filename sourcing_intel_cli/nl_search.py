@@ -140,6 +140,21 @@ def build_query_spec(question: str, df: pd.DataFrame) -> dict:
 		raise RuntimeError(f"Unusable response from the model: {e}") from e
 
 
+def _contains_any(series: pd.Series, values: list) -> pd.Series:
+	"""Match the rows whose text contains at least one of the values.
+
+	:param series: The column to search.
+	:param values: Literal substrings, case-insensitive; nulls are skipped.
+	:return: A boolean mask.
+	"""
+	text = series.astype(str).str
+	mask = pd.Series(False, index=series.index)
+	for value in values:
+		if value is not None:
+			mask |= text.contains(str(value), case=False, regex=False, na=False)
+	return mask
+
+
 _FILTER_OPS = {
 	"==": lambda series, value: series == value,
 	"!=": lambda series, value: series != value,
@@ -150,9 +165,7 @@ _FILTER_OPS = {
 	"in": lambda series, value: series.isin(value if isinstance(value, list) else [value]),
 	# A literal substring, never a regex: the pattern comes from the model and
 	# is influenced by the visitor's question (catastrophic backtracking).
-	"contains": lambda series, value: series.astype(str).str.contains(
-		str(value), case=False, regex=False, na=False
-	),
+	"contains": lambda series, value: _contains_any(series, value if isinstance(value, list) else [value]),
 }
 
 
@@ -262,7 +275,7 @@ def apply_query_spec(df: pd.DataFrame, spec: dict) -> pd.DataFrame:
 		result = result.sort_values(by=sort_by, ascending=ascending)
 
 	limit = spec.get("limit")
-	if isinstance(limit, int) and limit > 0:
+	if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0:
 		# "ascending" (display order) and "keep" (which extreme to narrow
 		# down to) are independent — e.g. "top 5, ascending" wants the 5
 		# HIGHEST values displayed lowest-to-highest. Working that out from

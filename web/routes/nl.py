@@ -159,6 +159,19 @@ def ask(
 		)
 
 
+def _fields_used(spec: dict) -> list[object]:
+	"""Columns a spec filters or sorts on.
+
+	:param spec: query spec
+	:type spec: dict
+	:return: raw column values, unchecked
+	:rtype: list[object]
+	"""
+	filters = spec.get("filters")
+	used = [f.get("column") for f in filters if isinstance(f, dict)] if isinstance(filters, list) else []
+	return [*used, spec.get("sort_by")]
+
+
 def _without_fields(spec: dict, columns: list[str]) -> dict:
 	"""Drop the filters and the sort on fields the dataset does not have.
 
@@ -197,16 +210,24 @@ def _answer(
 	spec = build_query_spec(query, df)
 	unavailable = unavailable_columns(df)
 	mentioned = unavailable_fields_mentioned(query, unavailable)
-	if mentioned:
-		labels = ", ".join(FIELD_LABELS[col] for col in mentioned)
+	# "The best suppliers" names no field: what the spec uses counts as much as the words.
+	ignored = [col for col in unavailable if col in mentioned or col in _fields_used(spec)]
+	labels = ", ".join(FIELD_LABELS[col] for col in ignored)
+	if ignored:
 		ctx["warning"] = _plain(f"This dataset has no {labels} — that part of your question can't be applied, so the results below ignore it.")
-		spec = _without_fields(spec, mentioned)
+		spec = _without_fields(spec, ignored)
 	spec = with_ranking_metric(spec, df)
 	result = apply_query_spec(df, spec)
 
 	# The search drops filters it can't apply, so an off-topic question comes
 	# back as the whole dataset rather than as an empty result.
 	if not applied_filters(df, spec) and not spec.get("columns") and spec.get("sort_by") not in df.columns:
+		if ignored:
+			ctx.pop("warning")
+			return reply(
+				message=_plain(f"This dataset has no {labels}, so this question can't be answered here — try price, country or supplier."),
+				message_kind="info",
+			)
 		return reply(
 			message=_plain("I didn't understand that question — try mentioning a specific criterion (price, score, country, supplier...)."),
 			message_kind="info",

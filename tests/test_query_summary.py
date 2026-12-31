@@ -78,3 +78,28 @@ def test_text_columns_are_not_called_highest_or_lowest():
 def test_malformed_spec_gives_nothing(spec: object):
 	assert describe_query_spec(DF, spec) == []
 	assert len(apply_query_spec(DF, spec)) == len(DF)
+
+
+def test_contains_matches_any_value_of_a_list():
+	df = pd.DataFrame({"certifications": ["CE,FDA", "RoHS", "FDA", None]})
+	spec = {"filters": [{"column": "certifications", "op": "contains", "value": ["CE", "RoHS"]}]}
+	assert describe_query_spec(df, spec) == ["certifications contains CE or RoHS"]
+	assert len(apply_query_spec(df, spec)) == 2
+
+
+def test_repeated_values_are_said_once():
+	spec = {"filters": [{"column": "country_name", "op": "==", "value": "chine"}] * 2}
+	assert describe_query_spec(DF, spec) == ["country is China"]
+
+
+def test_negated_flag_reads_naturally():
+	assert _one("trade_product", "!=", False) == ["Trade Assurance is yes"]
+
+
+def test_text_sort_never_says_highest():
+	spec = {"sort_by": "country_name", "ascending": False, "limit": 5, "keep": "highest"}
+	assert describe_query_spec(DF, spec) == ["sorted by country, Z to A", "limit 5"]
+
+
+def test_a_boolean_limit_is_ignored():
+	assert describe_query_spec(DF, {"limit": True}) == [] and len(apply_query_spec(DF, {"limit": True})) == 2

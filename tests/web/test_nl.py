@@ -289,3 +289,19 @@ def test_a_field_said_to_be_ignored_is_ignored(client_with_dataset, monkeypatch)
 	html = _ask(client_with_dataset, "cheapest verified suppliers", chart="none", dataset="mine").text
 	assert "can't be applied" in html and "<table" in html
 	assert "cheapest first" in html and "verification status is" not in html
+
+
+def test_a_field_the_dataset_lacks_is_never_claimed_even_if_not_named(client_with_dataset, monkeypatch):
+	spec = _spec(filters=[], sort_by="supplier_service_score", ascending=False, keep="highest")
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: spec)
+	html = _ask(client_with_dataset, "who are the 5 best suppliers?", chart="none", dataset="mine").text
+	assert "This dataset has no supplier service rating" in html and "limit 5" in html
+	assert "highest first" not in html and "5 highest" not in html
+
+
+def test_a_question_only_about_a_missing_field_gets_one_clear_message(client_with_dataset, monkeypatch):
+	only = {"filters": [{"column": "verification_mode", "op": "==", "value": "verified"}], "columns": [], "sort_by": None}
+	monkeypatch.setattr(nl, "build_query_spec", lambda q, df: only)
+	html = _ask(client_with_dataset, "trusted suppliers", dataset="mine").text
+	assert "This dataset has no supplier verification status, so this question can't be answered here" in html
+	assert "didn't understand" not in html and "results below" not in html
