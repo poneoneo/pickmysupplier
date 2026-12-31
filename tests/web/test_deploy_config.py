@@ -129,3 +129,37 @@ def test_caddy_waits_for_healthy_web() -> None:
 	y = _read("deploy/docker-compose.yml")
 	caddy = y[y.index("  caddy:"):]
 	assert caddy.count("condition: service_healthy") == 1
+
+
+def test_analytics_volume_is_mounted_and_declared() -> None:
+	y = _read("deploy/docker-compose.yml").replace("\r\n", "\n")
+	assert y.count("analytics:/app/analytics") == 1
+	web = y[y.index("  web:"):y.index("  caddy:")]
+	assert "analytics:/app/analytics" in web
+	volumes = y[y.index("\nvolumes:"):]
+	assert "\n  analytics:" in volumes
+
+
+def test_dockerfile_creates_analytics_dir_owned_by_app() -> None:
+	raw = _read("Dockerfile").replace("\r\n", "\n")
+	run = next(line for line in raw.splitlines() if "mkdir -p" in line)
+	assert "analytics" in run
+	assert "chown app:app sessions logs analytics" in run
+
+
+def test_env_example_lists_admin_and_ntfy_variables() -> None:
+	e = _read("deploy/.env.example")
+	for name in ("NTFY_URL=https://ntfy.sh", "NTFY_TOPIC=", "ADMIN_PASSWORD_HASH=", "ADMIN_TIMEZONE=America/Toronto"):
+		assert any(line.startswith(name) for line in e.splitlines()), name
+	assert "SCRAPINGBEE_API_KEY=" not in e
+
+
+def test_compose_and_dockerfile_have_no_typed_escape_sequences() -> None:
+	for name in ("Dockerfile", "deploy/docker-compose.yml", "deploy/.env.example"):
+		text = _read(name).replace(chr(92) + "\r\n", "").replace(chr(92) + "\n", "")
+		assert not any(chr(92) + ch in text for ch in "nt"), name
+
+
+def test_analytics_directory_is_ignored() -> None:
+	assert "analytics/" in _read(".gitignore").splitlines()
+	assert "analytics/" in _read(".dockerignore").splitlines()

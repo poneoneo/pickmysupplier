@@ -11,6 +11,7 @@ sessions/
 coverage.json
 htmlcov/
 logs/
+analytics/
 *.log
 screenshots/
 graphify-out/

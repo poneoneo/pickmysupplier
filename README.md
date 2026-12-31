@@ -96,6 +96,9 @@ it — this one is its logical continuation.
   depending on the target site's availability.
 - **One database per search**: two different searches never
   mix their results, dataset selector in the interface.
+- **Owner-only admin page** with anonymous, in-house audience measurement
+  (no third-party tracker, no IP or typed text stored, 90-day retention) and
+  push alerts when something breaks.
 - **"Bring your own key" ScrapingBee key**: every visitor uses their own
   free key (no shared key on the site), kept in server memory only — with
   a step-by-step guide on the Help page to get one.
