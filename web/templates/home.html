@@ -16,6 +16,7 @@
 {% block title %}PickMySupplier · Compare B2B suppliers{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ static_url('css/home.css') }}">{% endblock %}
 {% block vendor %}{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/home.js') }}" defer></script>{% endblock %}
 {% block body_class %}home{% endblock %}
 {% block main_class %}home-main{% endblock %}
 {% block content %}
@@ -33,7 +34,7 @@
 		<div class="band" aria-hidden="true">
 			{% for id, kind in view.tiles %}<span class="tile {{ kind }}" data-offer="{{ id }}">{{ mark(kind) }}</span>{% endfor %}
 		</div>
-		<div class="demo" id="demo">
+		<div class="demo" data-feature-shown="home_demo:shown">
 			<div class="demo-top"><b>PickMySupplier</b><span class="source">Phone cases <span>from the example</span></span></div>
 			<div class="demo-body">
 				<div>
@@ -43,7 +44,7 @@
 							<output id="qv" for="q" aria-live="off">{{ units(view.quantity) }}</output>
 						</div>
 						<div class="slide" id="slide" hidden>
-							<input type="range" id="q" min="{{ slider.min }}" max="{{ slider.max }}" value="{{ view.quantity }}" aria-valuetext="{{ units(view.quantity) }}" aria-describedby="fit">
+							<input type="range" id="q" min="{{ slider.min }}" max="{{ slider.max }}" value="{{ view.quantity }}" aria-valuetext="{{ units(view.quantity) }}" aria-describedby="fit" data-feature="home_demo" data-step="changed">
 							{% for n in slider.ticks %}
 							<button type="button" class="tick" data-quantity="{{ n }}" aria-label="{{ units(n) }}" style="--at:{{ (n - slider.min) / (slider.max - slider.min) }}">{{ n }}</button>
 							{% endfor %}
@@ -91,7 +92,7 @@
 						<svg class="plot" viewBox="0 0 256 220" role="img" aria-label="Each offer by price and rating, with the middle rating as a dashed line">
 							{% for r in (3, 4, 5) %}<line class="grid" x1="30" x2="250" y1="{{ plot_y(r) }}" y2="{{ plot_y(r) }}"/><text x="20" y="{{ plot_y(r - 0.047) }}" text-anchor="end">{{ r }}</text>{% endfor %}
 							<text x="30" y="212" text-anchor="middle">$0</text><text x="138" y="212" text-anchor="middle">$100</text><text x="256" y="212" text-anchor="end">$200</text>
-							<line id="mid" x1="30" x2="250" y1="{{ plot_y(view.middle_rating) }}" y2="{{ plot_y(view.middle_rating) }}"/>
+							<line id="mid" x1="30" x2="250" y1="{{ 184 - (view.middle_rating - 3) * 85 }}" y2="{{ 184 - (view.middle_rating - 3) * 85 }}"/>
 							{% for id, kind in view.tiles %}<circle data-offer="{{ id }}" class="{{ kind }}" cx="{{ plot_x(demo.offers[id].price) }}" cy="{{ plot_y(demo.offers[id].rating) }}" r="5"/>{% endfor %}
 						</svg>
 						<p>The red dot is your best buy: the cheapest offer rated on or above the dashed line.</p>

@@ -9,6 +9,7 @@ REFERRERS = ("google", "linkedin", "github", "direct", "other")
 DEVICES = ("desktop", "mobile", "tablet")
 
 FEATURES: dict[str, tuple[str, ...]] = {
+	"home_demo": ("shown", "changed"),
 	"explore_filters": ("changed", "cards_shown"),
 	"best_picks": ("shown", "opened"),
 	"nl_question": ("opened", "asked", "answered", "chart_shown"),
@@ -29,6 +30,7 @@ SERVER_STEPS = {
 
 # Dernière étape « réussie » de chaque entonnoir.
 SUCCESS_STEP = {
+	"home_demo": "changed",
 	"explore_filters": "cards_shown",
 	"best_picks": "opened",
 	"nl_question": "chart_shown",

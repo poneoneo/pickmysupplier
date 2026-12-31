@@ -114,7 +114,7 @@ def _record_server_error(request: Request, exc: Exception) -> Response:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-	"""Record the start, then run the Home chart warm-up and the hourly purge in the background.
+	"""Record the start, then run the Home demo warm-up and the hourly purge in the background.
 
 	On shutdown, running searches are not waited for: a restart interrupts
 	them (their pages already stored stay in the visitor's database). The

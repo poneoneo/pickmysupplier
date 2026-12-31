@@ -148,3 +148,8 @@ def test_cubot_phones_are_not_bots(user_agent):
 )
 def test_named_bots_are_bots(user_agent):
 	assert is_bot(user_agent) is True
+
+
+def test_home_demo_steps():
+	assert parse_beacon(_raw([{"t": "step", "f": "home_demo", "s": s} for s in ("shown", "changed")])) is not None
+	assert parse_beacon(_raw([{"t": "step", "f": "home_demo", "s": "played"}])) is None

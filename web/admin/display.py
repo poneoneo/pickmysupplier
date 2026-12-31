@@ -26,6 +26,7 @@ KIND_LABELS = {
 }
 
 FEATURE_LABELS = {
+	"home_demo": "Home demo",
 	"explore_filters": "Explore filters",
 	"best_picks": "Best picks cards",
 	"nl_question": "Questions in plain English",
@@ -37,6 +38,8 @@ FEATURE_LABELS = {
 
 # What a visit did at each step of a funnel, keyed by (feature, step) of ``web.analytics.events.FEATURES``.
 STEP_LABELS = {
+	("home_demo", "shown"): "Saw the demo",
+	("home_demo", "changed"): "Moved the quantity",
 	("explore_filters", "changed"): "Changed a filter",
 	("explore_filters", "cards_shown"): "Saw the matching cards",
 	("best_picks", "shown"): "Saw the best picks",
