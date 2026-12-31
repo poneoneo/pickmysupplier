@@ -187,6 +187,45 @@ def _merge_same_column_equality_filters(filters: list[dict]) -> list[dict]:
 	return merged + other_filters
 
 
+def _run_filters(df: pd.DataFrame, spec: dict) -> tuple[pd.DataFrame, list[dict]]:
+	"""Apply the spec's filters, skipping those that can't be applied.
+
+	:param df: The dataframe to filter.
+	:param spec: A query spec; a malformed one filters nothing.
+	:return: The filtered dataframe and the filters really applied.
+	"""
+	raw = spec.get("filters") if isinstance(spec, dict) else None
+	# A null value (the model sometimes emits a redundant/empty filter)
+	# isn't meaningful for any of our ops — comparing a numeric column
+	# to None doesn't raise, it silently matches nothing, so this must
+	# be checked explicitly rather than relying on try/except below.
+	usable = [
+		f for f in (raw if isinstance(raw, list) else [])
+		if isinstance(f, dict)
+		and isinstance(f.get("column"), str) and f["column"] in df.columns
+		and isinstance(f.get("op"), str) and f["op"] in _FILTER_OPS
+		and f.get("value") is not None
+	]
+	applied = []
+	for f in _merge_same_column_equality_filters(usable):
+		try:
+			df = df[_FILTER_OPS[f["op"]](df[f["column"]], f["value"])]
+		except (TypeError, ValueError):
+			continue
+		applied.append(f)
+	return df, applied
+
+
+def applied_filters(df: pd.DataFrame, spec: dict) -> list[dict]:
+	"""List the filters of a spec that `apply_query_spec` really applies.
+
+	:param df: The dataframe the spec is applied to.
+	:param spec: A dict as produced by `build_query_spec`, possibly malformed.
+	:return: The merged filters, without the ignored ones.
+	"""
+	return _run_filters(df, spec)[1]
+
+
 def apply_query_spec(df: pd.DataFrame, spec: dict) -> pd.DataFrame:
 	"""Deterministically apply a query spec (filter/sort/limit/columns) to `df`.
 
@@ -202,19 +241,7 @@ def apply_query_spec(df: pd.DataFrame, spec: dict) -> pd.DataFrame:
 	if not isinstance(spec, dict):
 		return result
 
-	raw_filters = [f for f in (spec.get("filters") or []) if isinstance(f, dict)]
-	for f in _merge_same_column_equality_filters(raw_filters):
-		col, op, value = f.get("column"), f.get("op"), f.get("value")
-		# A null value (the model sometimes emits a redundant/empty filter)
-		# isn't meaningful for any of our ops — comparing a numeric column
-		# to None doesn't raise, it silently matches nothing, so this must
-		# be checked explicitly rather than relying on try/except below.
-		if col not in result.columns or op not in _FILTER_OPS or value is None:
-			continue
-		try:
-			result = result[_FILTER_OPS[op](result[col], value)]
-		except (TypeError, ValueError):
-			continue
+	result, _ = _run_filters(result, spec)
 
 	# `df` is a Product<->Supplier join (one row per product), so any
 	# supplier-level answer naturally repeats a supplier once per product it
@@ -231,7 +258,7 @@ def apply_query_spec(df: pd.DataFrame, spec: dict) -> pd.DataFrame:
 
 	sort_by = spec.get("sort_by")
 	ascending = bool(spec.get("ascending", True))
-	if sort_by in result.columns:
+	if isinstance(sort_by, str) and sort_by in result.columns:
 		result = result.sort_values(by=sort_by, ascending=ascending)
 
 	limit = spec.get("limit")
