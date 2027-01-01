@@ -241,3 +241,6 @@ h1 { font-family: var(--font-display); font-stretch: 116%; }
 @media (prefers-reduced-motion: reduce) {
 	.switch-mark, .switch-mark::after { transition: none; }
 }
+
+/* Read by screen readers only. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

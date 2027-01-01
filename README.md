@@ -225,13 +225,22 @@ reachable from the top navigation.
 - **Datasets**: the free **example** dataset is always there, followed
   by one dataset per search you ran in this browser session. Datasets
   never mix.
-- **Filters**: the quantity you want to order (offers whose minimum
-  order is higher are excluded, with a count) and a minimum rating.
-- **Best-pick cards**, each with its rule written on the card:
-  **Cheapest** (lowest price), **Best rated** (highest rating, then most
-  reviews), **Best buy** (the cheapest offer among the better-rated
-  half, i.e. rated at or above the median), or **Lowest MOQ** when the
-  dataset has no ratings at all.
+- **Units you need**: a large slider (Any, 1, 10, 20, 50, 100… up to
+  the largest minimum order of the dataset) and an exact-quantity field,
+  plus a minimum rating. A sentence says how many offers can take that
+  quantity and how many need a bigger order.
+- **The best offer first**: a wall with one square per offer, cheapest
+  first (red cross = best buy, blue cross = cheapest or best rated,
+  framed square = needs a bigger order), next to the cheapest offers that
+  can ship your quantity. The **Best buy** (the cheapest offer among the
+  better-rated half, i.e. rated at or above the median) is always in that
+  list, its name and price marked with a stroke of yellow highlighter.
+  **Cheapest** (lowest price) and **Best rated** (highest rating, then
+  most reviews) are tagged too; without any rating, the cheapest offer
+  is highlighted and **Lowest MOQ** replaces Best rated.
+- **All offers** below: sortable columns, the best buy marked, offers
+  that need a bigger order greyed at the end; the first 20 rows, then
+  "Show all".
 - **Nothing is hidden silently**: offers without a rating or with an
   unknown minimum order are only set aside by the filters with a visible
   "N offers hidden — show" link that brings them back; each count is

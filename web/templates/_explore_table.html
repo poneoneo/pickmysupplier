@@ -1,0 +1,37 @@
+{% from "_marks.html" import mark %}
+<section id="offers" class="ex-offers"{% if oob %} hx-swap-oob="true"{% endif %} aria-labelledby="offers-title">
+{% if not empty_dataset and accepted_count %}
+	<header class="ex-offers-head"><h2 id="offers-title">All offers</h2>{% if has_quantity %}<span>{{ "{:,}".format(accepted_count) }} of {{ "{:,}".format(table_rows|length) }} can take {{ quantity_label }}</span>{% endif %}</header>
+	<div class="table-wrap">
+		<table class="ex-table">
+			<thead>
+				<tr>
+					<th><span class="visually-hidden">Kind</span></th>
+					{% for h in headers %}
+					<th{% if h.optional %} class="opt"{% endif %}><a href="{{ h.url }}" hx-get="{{ h.url }}" hx-target="#results" hx-push-url="true">{{ h.label }}{{ h.arrow }}</a></th>
+					{% endfor %}
+					{% if show_verified %}<th class="opt">Verified</th>{% endif %}
+					<th><span class="visually-hidden">Note</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				{% for r in table_rows %}
+				<tr class="{% if r.hl %}best{% endif %}{% if r.closed %} closed{% endif %}"{% if loop.index > table_first %} data-extra{% endif %}>
+					<td>{{ mark(r.kind) }}</td>
+					<td>{% if r.hl %}<span class="hl c">{{ r.supplier }}</span>{% else %}{{ r.supplier }}{% endif %}</td>
+					<td class="wrap opt">{{ r.product }}</td>
+					<td class="num">{% if r.hl %}<span class="hl b">{{ r.price }}</span>{% else %}{{ r.price }}{% endif %}</td>
+					<td class="num">{{ r.moq }}</td>
+					<td class="num">{{ r.rating }}</td>
+					<td class="opt">{{ r.country }}</td>
+					<td class="num opt">{{ r.years }}</td>
+					{% if show_verified %}<td class="opt">{{ r.verified }}</td>{% endif %}
+					<td class="note-cell">{% if r.closed %}{{ r.needs }}{% elif r.note %}<span class="{{ 'why' if r.hl else 'pick-note' }}">{{ r.note }}</span>{% endif %}</td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% if table_rows|length > table_first %}<button type="button" class="ex-more" data-show-all aria-expanded="false" hidden data-label-all="Show all {{ '{:,}'.format(table_rows|length) }} offers" data-label-few="Show the first {{ table_first }} only">Show all {{ "{:,}".format(table_rows|length) }} offers</button>{% endif %}
+{% endif %}
+</section>

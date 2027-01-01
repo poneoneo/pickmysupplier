@@ -1,38 +1,64 @@
 {% extends "base.html" %}
 {% from "_explore_macros.html" import field_error %}
+{% from "_marks.html" import mark_symbols %}
 {% block title %}Explore · PickMySupplier{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ static_url('css/explore.css') }}">{% endblock %}
 {% block scripts %}<script src="{{ static_url('js/charts.js') }}" defer></script><script src="{{ static_url('js/explore.js') }}" defer></script>{% endblock %}
 {% block content %}
-<div id="explore">
-<h1>Explore</h1>
-
+<div id="explore" class="explore">
+{{ mark_symbols() }}
 <form class="explore-form" action="/explore" method="get" hx-get="/explore" hx-trigger="change[target.name!='dataset'], keyup[target.name!='dataset'] changed delay:400ms" hx-target="#results" hx-push-url="true" hx-include="#explore-state">
-	<label class="field">Dataset
-		<select name="dataset" hx-get="/explore" hx-trigger="change" hx-target="#explore" hx-select="#explore" hx-swap="outerHTML" hx-push-url="true" hx-include="none">
-			{% for key in datasets %}
-			<option value="{{ key }}"{% if key == form.dataset %} selected{% endif %}>{{ key }}</option>
-			{% endfor %}
-		</select>
-	</label>
-	<label class="field">Quantity
-		<input type="text" name="quantity" data-feature="explore_filters" data-step="changed" inputmode="numeric" placeholder="e.g. 200" value="{{ form.quantity }}" autocomplete="off">
-		{{ field_error("quantity-error", qty_error) }}
-	</label>
-	{% if not no_ratings %}
-	<label class="field">Min. rating
-		<input type="text" name="min_rating" data-feature="explore_filters" data-step="changed" inputmode="decimal" placeholder="0–5" value="{{ form.min_rating }}" autocomplete="off">
-		{{ field_error("rating-error", rating_error) }}
-	</label>
-	{% endif %}
-	<noscript><button class="button primary" type="submit">Apply</button></noscript>
+	<div class="ex-head">
+		<h1>Explore</h1>
+		<label class="ex-dataset"><span class="ex-dataset-label">Dataset</span>
+			<select name="dataset" hx-get="/explore" hx-trigger="change" hx-target="#explore" hx-select="#explore" hx-swap="outerHTML" hx-push-url="true" hx-include="none">
+				{% for key in datasets %}
+				<option value="{{ key }}"{% if key == form.dataset %} selected{% endif %}>{{ dataset_name(key, key == form.dataset) }}</option>
+				{% endfor %}
+			</select>
+		</label>
+		{% if not empty_dataset %}<a class="download" data-feature="csv_export" data-step="clicked" href="{{ download_url }}">Download CSV</a>{% endif %}
+	</div>
+
+	<div class="qty" data-ticks="{{ ticks|tojson }}">
+		<div class="qty-row">
+			<span class="qty-title" id="qty-title">Units you need</span>
+			<output class="qty-value" id="qty-value" for="quantity">{{ quantity_label }}</output>
+		</div>
+		<input class="qty-slider" type="range" data-quantity-slider min="0" max="{{ ticks|length }}" step="1" value="{{ tick_index }}" aria-labelledby="qty-title" aria-valuetext="{{ quantity_label }}" hidden>
+		<div class="qty-ticks" data-qty-ticks hidden>
+			<button type="button" data-index="0"{% if tick_index == 0 %} class="on"{% endif %}>Any</button>
+			{%- for t in ticks %}
+			<button type="button" data-index="{{ loop.index }}"{% if tick_index == loop.index %} class="on"{% endif %}>{{ "{:,}".format(t) }}</button>
+			{%- endfor %}
+		</div>
+		<div class="qty-fields">
+			<label class="field">Exact quantity
+				<input type="text" id="quantity" name="quantity" inputmode="numeric" pattern="[0-9]*" data-feature="explore_filters" data-step="changed" inputmode="numeric" placeholder="Any" value="{{ form.quantity }}" autocomplete="off">
+				{{ field_error("quantity-error", qty_error) }}
+			</label>
+			{% if not no_ratings %}
+			<label class="field">Min. rating
+				<input type="text" name="min_rating" data-feature="explore_filters" data-step="changed" inputmode="decimal" placeholder="0–5" value="{{ form.min_rating }}" autocomplete="off">
+				{{ field_error("rating-error", rating_error) }}
+			</label>
+			{% endif %}
+			<noscript><button class="button primary" type="submit">Apply</button></noscript>
+		</div>
+	</div>
 </form>
 
-<div id="results" aria-live="polite">
+<div id="results">
 {% include "_explore_results.html" %}
 </div>
 
 {% if not empty_dataset %}
 {% include "_explore_ask.html" %}
+{% endif %}
+
+{% include "_explore_table.html" %}
+
+{% if not empty_dataset %}
 {% include "_explore_charts.html" %}
 {% endif %}
 </div>

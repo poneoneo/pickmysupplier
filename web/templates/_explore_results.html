@@ -1,4 +1,5 @@
 {% from "_explore_macros.html" import field_error %}
+{% from "_marks.html" import mark %}
 {% if oob %}{{ field_error("quantity-error", qty_error, True) }}{{ field_error("rating-error", rating_error, True) }}{% endif %}
 <div id="explore-state" hidden>
 	<input type="hidden" name="show_unrated" value="{{ form.show_unrated }}">
@@ -9,11 +10,21 @@
 {% if empty_dataset %}
 <p class="empty">This dataset has no offers yet.</p>
 {% else %}
-<p class="coverage num">Ratings for {{ cov.ratings }} % of offers · MOQ for {{ cov.moq }} % <a class="download" data-feature="csv_export" data-step="clicked" href="{{ download_url }}">Download CSV</a></p>
+<p class="coverage">Ratings for {{ cov.ratings }} % of offers · MOQ for {{ cov.moq }} %</p>
 {% if no_ratings %}
 <p class="note">This search has no ratings, so offers can only be compared on price and MOQ.</p>
 {% endif %}
 
+<p class="ex-left" role="status">
+	{%- if has_quantity -%}
+	<strong>{{ "{:,}".format(accepted_count) }} offer{{ "" if accepted_count == 1 else "s" }}</strong> can take {{ quantity_label }}.
+	{%- if result.excluded_by_moq %} {{ "{:,}".format(result.excluded_by_moq) }} need{{ "s" if result.excluded_by_moq == 1 else "" }} a bigger order and {{ "is" if result.excluded_by_moq == 1 else "are" }} set aside.{% endif %}
+	{%- else -%}
+	<strong>{{ "{:,}".format(accepted_count) }} offer{{ "" if accepted_count == 1 else "s" }}</strong>. Set how many units you need to see who can ship them.
+	{%- endif -%}
+</p>
+
+{% if result.hidden_unrated or result.hidden_unknown_moq %}
 <ul class="hidden-notes">
 	{% if result.hidden_unrated %}
 	<li>{{ result.hidden_unrated }} unrated offer{{ "" if result.hidden_unrated == 1 else "s" }} hidden — <a href="{{ unrated_url }}" hx-get="{{ unrated_url }}" hx-target="#results" hx-push-url="true">show</a></li>
@@ -21,52 +32,42 @@
 	{% if result.hidden_unknown_moq %}
 	<li>{{ result.hidden_unknown_moq }} offer{{ "" if result.hidden_unknown_moq == 1 else "s" }} with unknown MOQ hidden — <a href="{{ unknown_moq_url }}" hx-get="{{ unknown_moq_url }}" hx-target="#results" hx-push-url="true">show</a></li>
 	{% endif %}
-	{% if result.excluded_by_moq %}
-	<li>{{ result.excluded_by_moq }} offer{{ "" if result.excluded_by_moq == 1 else "s" }} need more than your quantity.</li>
-	{% endif %}
 </ul>
+{% endif %}
 
-{% if not rows %}
+{% if not accepted_count %}
 <p class="empty">No offer matches these filters. Try a larger quantity or a lower minimum rating.</p>
 {% else %}
-<div class="pick-grid" data-feature-shown="{% if oob %}explore_filters:cards_shown {% endif %}best_picks:shown">
-	{% for p in picks %}
-	<article class="card pick" data-feature="best_picks" data-step="opened">
-		<h3>{{ p.label }}</h3>
-		<p class="pick-supplier">{{ p.supplier }}</p>
-		<p class="pick-product">{{ p.product }}</p>
-		<p class="num pick-price">{{ p.price }}</p>
-		<p class="num">{{ p.rating }}</p>
-		<p class="note">{{ p.rule }}</p>
-	</article>
-	{% endfor %}
-</div>
-
-<div class="table-wrap">
-	<table>
-		<thead>
-			<tr>
-				{% for h in headers %}
-				<th><a href="{{ h.url }}" hx-get="{{ h.url }}" hx-target="#results" hx-push-url="true">{{ h.label }}{{ h.arrow }}</a></th>
-				{% endfor %}
-				{% if show_verified %}<th>Verified</th>{% endif %}
-			</tr>
-		</thead>
-		<tbody>
-			{% for r in rows %}
-			<tr>
-				<td>{{ r.supplier }}</td>
-				<td class="wrap">{{ r.product }}</td>
-				<td class="num">{{ r.price }}</td>
-				<td class="num">{{ r.moq }}</td>
-				<td class="num">{{ r.rating }}</td>
-				<td>{{ r.country }}</td>
-				<td class="num">{{ r.years }}</td>
-				{% if show_verified %}<td>{{ r.verified }}</td>{% endif %}
-			</tr>
-			{% endfor %}
-		</tbody>
-	</table>
+<div class="ex-demo" data-feature-shown="{% if oob %}explore_filters:cards_shown {% endif %}best_picks:shown">
+	<div class="ex-wall-side">
+		<ul class="ex-wall" aria-label="One square per offer, cheapest first">
+			{%- for s in wall.squares %}
+			<li class="sq-{{ s.kind }}"><span class="visually-hidden">{{ s.label }}</span>{{ mark(s.kind) }}</li>
+			{%- endfor %}
+		</ul>
+		{% if wall.shown < wall.total %}<p class="ex-cap">First {{ wall.shown }} of {{ "{:,}".format(wall.total) }} offers.</p>{% endif %}
+		<ul class="ex-legend">
+			<li>{{ mark("best") }}{{ "Best buy" if has_picks and not no_ratings else "Cheapest" }}</li>
+			<li>{{ mark("pick") }}{{ "Cheapest, best rated" if not no_ratings else "Lowest MOQ" }}</li>
+			<li>{{ mark("open") }}Takes your quantity</li>
+			<li>{{ mark("closed") }}Needs a bigger order</li>
+		</ul>
+		<p class="ex-cap">One square = one offer, cheapest first.</p>
+	</div>
+	<section class="ex-ranked" aria-labelledby="ranked-title">
+		<header><h2 id="ranked-title">{{ ranked.title }}</h2>{% if has_quantity %}<span>for {{ quantity_label }}</span>{% endif %}</header>
+		<ol>
+			{%- for r in ranked.rows %}
+			<li class="ex-rrow{% if r.hl %} best{% endif %}" data-feature="best_picks" data-step="opened">
+				{{ mark(r.kind) }}
+				<div class="ex-rwho"><b>{% if r.hl %}<span class="hl">{{ r.supplier }}</span>{% else %}{{ r.supplier }}{% endif %}</b><small>{{ r.product }} · min. {{ r.moq }} · {{ r.rating }} · {{ r.country }}</small></div>
+				{% if r.tag %}<span class="ex-tag{% if not r.hl %} navy{% endif %}">{{ r.tag }}</span>{% else %}<span></span>{% endif %}
+				<span class="ex-price">{% if r.hl %}<span class="hl b">{{ r.price }}</span>{% else %}{{ r.price }}{% endif %}</span>
+			</li>
+			{%- endfor %}
+		</ol>
+	</section>
 </div>
 {% endif %}
 {% endif %}
+{% if oob %}{% include "_explore_table.html" %}{% endif %}

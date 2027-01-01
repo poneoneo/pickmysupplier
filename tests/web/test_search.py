@@ -274,7 +274,7 @@ def test_start_then_poll_until_done(client_with_key_590):
 	link = re.search(r'href="(/explore\?dataset=[^"]+)"', final.text).group(1)
 	assert link == "/explore?dataset=wireless+earbuds"
 	explore = client_with_key_590.get(link.replace("&amp;", "&"))
-	assert explore.status_code == 200 and "selected>wireless earbuds<" in explore.text and "This dataset has no offers yet" not in explore.text
+	assert explore.status_code == 200 and "selected>wireless earbuds · 3 offers<" in explore.text and "This dataset has no offers yet" not in explore.text
 
 
 def test_running_search_shows_progress_and_polls(client_with_key_590, fake):
