@@ -1,0 +1,196 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explore · B · The home demo, full size</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Inter:opsz,wght@14..32,400..700&display=swap">
+<style>
+:root{--text:#0d1836;--body:#2c3752;--muted:#485370;--border:#d3dae8;--hair:#e4e9f2;--fill:#eef1f7;--wash:#e6ebf8;--navy:#15296b;--navy2:#2a47a0;--red:#d1125a;--redwash:#fbe9f0;--yellow:#ffd60a;
+--sans:"Inter",system-ui,sans-serif;--display:"Archivo",Arial,sans-serif}
+*{box-sizing:border-box}html,body{margin:0}main{overflow-x:clip}
+body{font-family:var(--sans);color:var(--text);background:#fff;font-size:20px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:1280px;margin:0 auto;padding:0 40px}
+header{border-bottom:1px solid var(--hair)}
+.nav{display:flex;align-items:center;height:92px;gap:30px}
+.brand{display:flex;align-items:center;gap:12px;font-family:var(--display);font-stretch:116%;font-weight:650;font-size:24px;letter-spacing:-.02em;color:var(--text);text-decoration:none}
+.logo{width:72px;height:24px}
+.nav nav{display:flex;gap:30px;margin:0 auto}
+.nav nav a{color:var(--text);text-decoration:none}.nav nav a.on{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
+.pill{border:1px solid var(--border);border-radius:999px;padding:5px 14px;color:var(--text);text-decoration:none}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:2px;background:var(--text);color:#fff;font-weight:600;text-decoration:none;border:0;font:inherit;font-weight:600}
+h1,h2{font-family:var(--display);font-stretch:116%;font-weight:650;letter-spacing:-.02em;margin:0}
+h1{font-size:44px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:48px 0 26px}
+.dataset{display:flex;align-items:center;gap:16px}
+.select{display:inline-flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:2px;padding:10px 14px;background:#fff}
+.select b{font-weight:600}.select span{color:var(--muted)}
+.link{color:var(--navy);text-underline-offset:4px}
+.mark{width:28px;height:28px;display:block;flex:none}
+/* quantity */
+.quantity{border:1px solid var(--border);border-radius:2px;padding:22px 26px 44px;margin-bottom:22px;position:relative}
+.qrow{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:14px}
+.qrow label{font-weight:600}
+.qrow output{font-family:var(--display);font-stretch:116%;font-weight:650;font-size:30px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;background:none;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:10px;background:linear-gradient(90deg,var(--navy) var(--f,0%),var(--border) var(--f,0%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:52px;height:40px;margin-top:-15px;border-radius:2px;background:var(--navy);box-shadow:0 2px 6px rgb(13 24 54/.3);border:0}
+input[type=range]::-moz-range-track{height:10px;background:linear-gradient(90deg,var(--navy) var(--f,0%),var(--border) var(--f,0%))}
+input[type=range]::-moz-range-thumb{width:52px;height:40px;border-radius:2px;background:var(--navy);border:0}
+.ticks{position:absolute;left:52px;right:52px;bottom:12px;height:26px}
+.ticks button{position:absolute;transform:translateX(-50%);border:0;background:none;font:inherit;font-size:18px;color:var(--muted);cursor:pointer;padding:0 6px}
+.ticks button.on{color:var(--text);font-weight:600}
+.left{color:var(--body);margin:0 0 26px}
+.left b{color:var(--text)}
+/* ask */
+.ask{display:flex;align-items:center;gap:14px;border:1px solid var(--border);border-radius:2px;padding:12px 16px;margin:0 0 34px;color:var(--muted)}
+.ask svg{flex:none}
+.ask .go{margin-left:auto;color:var(--navy);font-weight:600}
+/* table */
+.tablehead{display:flex;align-items:baseline;justify-content:space-between;margin:10px 0 14px}
+.tablehead h2{font-size:30px}
+.tablehead span{color:var(--muted)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;font-size:18px;color:var(--muted);padding:12px 12px;border-bottom:2px solid var(--navy)}
+td{padding:14px 12px;border-bottom:1px solid var(--hair);white-space:nowrap}
+td.r,th.r{text-align:right}
+tr.best td{background:#fff}tr.best td:first-child{box-shadow:inset 4px 0 0 var(--red)}
+tr.best td:nth-child(2){font-weight:600}
+tr.closed td{color:#8a93a8}
+td .why{color:var(--red);font-weight:600;font-size:18px}
+td .need{font-size:18px}
+.more{display:block;width:100%;margin:18px 0 80px;padding:16px;border:1px solid var(--border);border-radius:2px;background:#fff;font:inherit;font-weight:600;color:var(--navy);cursor:pointer}
+footer{border-top:1px solid var(--hair);padding:28px 0 40px;color:var(--muted);display:flex;justify-content:space-between}
+
+/* highlighter: a quick, uneven stroke of yellow felt-tip */
+.hl{position:relative;z-index:0;white-space:nowrap}
+.hl::before{content:"";position:absolute;z-index:-1;left:-.45em;right:-.55em;top:.08em;bottom:-.18em;
+background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3Cpath fill='%23ffd60a' fill-opacity='.92' d='M14 14c8-6 20-4 34-5 40-2 90 1 130-3 18-2 34-1 46 2 5 1 4 6 6 9-3 5 2 9 0 14 3 4-1 9 2 13-2 5 1 8-4 10-30 2-62-1-96 1-40 2-80 0-112 2-8 0-14-2-16-6-2-4 2-8-1-12 2-5-1-9 1-13-3-4 2-8 6-12z'/%3E%3Cpath fill='%23ffe45c' fill-opacity='.7' d='M20 18c60-2 130 0 200-3l1 4c-70 3-140 1-201 3z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.35' d='M16 40c70 1 140-2 210 0l-1 5c-70-1-140 2-209-1z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.25' d='M10 27c80-1 150 1 222-2v3C160 31 90 29 10 31z'/%3E%3Cpath fill='%23ffd60a' fill-opacity='.8' d='M2 30c3-6 8-10 14-12l-2 24c-6-2-11-6-12-12z'/%3E%3C/svg%3E") center/100% 100% no-repeat;transform:rotate(-2.6deg) skewX(-10deg)}
+.hl.b::before{transform:rotate(2deg) skewX(6deg);left:-.35em;right:-.7em;top:.16em;bottom:-.1em}
+.hl.c::before{transform:rotate(-1.2deg) skewX(-4deg);top:.02em;bottom:-.08em}
+/* A: verdict */
+.verdict{display:grid;grid-template-columns:auto 1fr auto;gap:30px;align-items:start;border:2px solid var(--red);border-radius:2px;padding:32px 34px;margin-bottom:16px;box-shadow:0 18px 40px rgb(13 24 54/.10)}
+.verdict .big{width:104px;height:104px}
+.verdict .lab{color:var(--red);font-weight:700;margin:0 0 4px}
+.verdict h2{font-size:44px;margin:0 0 2px}
+.verdict .prod{color:var(--body);margin:0 0 18px}
+.facts{display:flex;flex-wrap:wrap;gap:10px 30px;margin:0 0 16px}
+.facts div{display:flex;flex-direction:column}.facts small{font-size:18px;color:var(--muted)}.facts b{font-weight:600}
+.verdict .why{margin:0;color:var(--body)}.verdict .why b{color:var(--text)}
+.price{text-align:right}.price b{display:block;font-family:var(--display);font-stretch:116%;font-weight:650;font-size:56px;line-height:1}.price span{color:var(--muted)}
+.price .save{display:inline-block;margin-top:14px;background:var(--yellow);color:var(--text);padding:4px 10px;font-weight:600;font-size:18px}
+.alts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:26px}
+.alt{display:flex;gap:18px;align-items:center;border:1px solid var(--border);border-radius:2px;padding:18px 20px}
+.alt .mark{width:44px;height:44px}
+.alt small{display:block;font-size:18px;color:var(--muted)}
+.alt b{font-weight:600}
+.alt .cmp{margin-left:auto;text-align:right;white-space:nowrap}
+/* B: demo */
+.demo{display:grid;grid-template-columns:420px 1fr;gap:34px;margin-bottom:26px;align-items:start}
+.wall{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;border:1px solid var(--border);padding:16px;border-radius:2px}
+.wall svg{width:100%;height:auto;display:block;transition:transform .3s}
+.wall svg.best{transform:scale(1.35);position:relative;z-index:2;box-shadow:0 6px 14px rgb(209 18 90/.35)}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin-top:14px;font-size:18px;color:var(--body)}
+.legend span{display:flex;gap:8px;align-items:center}.legend .mark{width:20px;height:20px}
+.ranked{overflow:hidden;border:1px solid var(--navy);box-shadow:0 18px 40px rgb(13 24 54/.14)}
+.ranked .top{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--hair)}
+.ranked .top b{font-family:var(--display);font-stretch:116%;font-weight:600}
+.rrow{display:grid;grid-template-columns:40px 1fr auto auto;gap:16px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--hair);transition:background .25s}
+.rrow .mark{width:36px;height:36px}
+.rrow small{display:block;font-size:18px;color:var(--muted)}
+.rrow .p{font-family:var(--display);font-stretch:116%;font-weight:650;font-size:26px}
+.rrow.best{background:#fff;box-shadow:inset 5px 0 0 var(--red)}
+.rrow .tag{font-size:16px;font-weight:700;color:#fff;background:var(--red);padding:3px 8px}
+.rrow .tag.n{background:var(--navy)}
+/* C: side by side */
+.three{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:18px;align-items:stretch;margin-bottom:26px}
+.card{border:1px solid var(--border);border-radius:2px;padding:24px;display:flex;flex-direction:column;gap:6px}
+.card .mark{width:48px;height:48px;margin-bottom:8px}
+.card .lab{font-weight:700;color:var(--navy)}
+.card h3{font-family:var(--display);font-stretch:116%;font-weight:650;font-size:28px;margin:0}
+.card .prod{color:var(--body)}
+.card .p{font-family:var(--display);font-stretch:116%;font-weight:650;font-size:40px;margin:10px 0 2px}
+.card .f{color:var(--body)}
+.card .rule{margin-top:auto;padding-top:14px;border-top:1px solid var(--hair);font-size:18px;color:var(--muted)}
+.card.best{border:2px solid var(--red);padding:30px 28px;box-shadow:0 18px 40px rgb(13 24 54/.12);transform:translateY(-10px)}
+.card.best .lab{color:var(--red)}.card.best .p{font-size:52px}.card.best .mark{width:64px;height:64px}
+
+@media (max-width:900px){body{font-size:18px}.wrap{padding:0 16px}.nav{height:72px;gap:12px}.nav nav,.pill{display:none}.btn{margin-left:auto;padding:10px 14px}
+.head{flex-direction:column;align-items:flex-start}h1{font-size:36px}.demo{grid-template-columns:1fr}.rrow{grid-template-columns:32px 1fr auto;gap:10px;padding:12px 14px}.rrow .tag{display:none}
+table{display:block;overflow-x:auto}th:nth-child(3),td:nth-child(3),th:nth-child(7),td:nth-child(7),th:nth-child(8),td:nth-child(8){display:none}.ask{font-size:16px}.alts,.three{grid-template-columns:1fr}footer{flex-direction:column;gap:8px;padding:20px 16px}}
+</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="m-best" viewBox="0 0 60 60"><path fill="#d1125a" d="M0 0h60v60H0z"/><path fill="#fff" d="M0 0h7.8L30 22.2L52.2 0H60v7.8L37.8 30L60 52.2V60h-7.8L30 37.8L7.8 60H0v-7.8L22.2 30L0 7.8z"/></symbol>
+<symbol id="m-pick" viewBox="0 0 60 60"><path fill="#15296b" d="M0 0h60v60H0z"/><path fill="#fff" d="M0 0h7.8L30 22.2L52.2 0H60v7.8L37.8 30L60 52.2V60h-7.8L30 37.8L7.8 60H0v-7.8L22.2 30L0 7.8z"/></symbol>
+<symbol id="m-open" viewBox="0 0 60 60"><path fill="#15296b" d="M0 0h60v60H0z"/><path fill="#fff" d="M20 20h20v20H20z"/></symbol>
+<symbol id="m-closed" viewBox="0 0 60 60"><path fill="#fff" d="M0 0h60v60H0z"/><path fill="#15296b" d="M20 20h20v20H20z"/><path fill="none" stroke="#15296b" stroke-width="3" d="M1.5 1.5h57v57h-57z"/></symbol>
+</svg>
+<header><div class="wrap nav"><a class="brand" href="#"><svg class="logo" viewBox="0 0 180 60" aria-hidden="true"><path fill="#15296b" d="M0 0h60v60H0z"/><path fill="#fff" d="M20 20h20v20H20z"/><path fill="#d1125a" d="M60 0h60v60H60z"/><path fill="#fff" transform="translate(60)" d="M0 0h7.8L30 22.2L52.2 0H60v7.8L37.8 30L60 52.2V60h-7.8L30 37.8L7.8 60H0v-7.8L22.2 30L0 7.8z"/><path fill="#fff" d="M120 0h60v60h-60z"/><path fill="#15296b" d="M140 20h20v20h-20z"/><path fill="none" stroke="#15296b" stroke-width="3" d="M120 1.5h58.5v57H120"/></svg>PickMySupplier</a><nav><a class="on" href="#">Explore</a><a href="#">Search</a><a href="#">Help</a></nav><a class="pill" href="#">Add my key</a><a class="btn" href="#">Start a search</a></div></header>
+<main class="wrap">
+<div class="head"><h1>Explore</h1><div class="dataset"><span class="select"><b>Example</b><span>80 offers, made up</span> ▾</span><a class="link" href="#">Download CSV</a></div></div>
+<div class="quantity"><div class="qrow"><label for="q">Units you need</label><output id="qv"></output></div>
+<input type="range" id="q" min="1" max="200" value="50"><div class="ticks"><button data-q="1">1</button><button data-q="10">10</button><button data-q="20">20</button><button data-q="50">50</button><button data-q="100">100</button><button data-q="200">200</button></div></div>
+<p class="left" id="left"></p>
+
+<div class="demo">
+	<div><div class="wall" id="wall"></div>
+	<div class="legend"><span><svg class="mark" viewBox="0 0 60 60"><use href="#m-best"/></svg>Best buy</span><span><svg class="mark" viewBox="0 0 60 60"><use href="#m-pick"/></svg>Cheapest, best rated</span><span><svg class="mark" viewBox="0 0 60 60"><use href="#m-open"/></svg>Takes your quantity</span><span><svg class="mark" viewBox="0 0 60 60"><use href="#m-closed"/></svg>Needs a bigger order</span></div>
+	<p class="left" style="margin-top:14px;font-size:18px">One square = one offer, cheapest first.</p></div>
+	<div class="ranked"><div class="top"><b>Cheapest that can ship</b><span id="ranked-q"></span></div><div id="ranked"></div></div>
+</div>
+
+<div class="ask"><svg width="22" height="22" viewBox="0 0 22 22"><circle cx="9" cy="9" r="7" fill="none" stroke="#485370" stroke-width="2"/><path d="M14 14l6 6" stroke="#485370" stroke-width="2"/></svg>Ask in plain English, e.g. “cheapest phone cases from India rated 4 or more”<span class="go">Ask</span></div>
+<div class="tablehead"><h2>All offers</h2><span id="tcount"></span></div>
+<table><thead><tr><th></th><th>Supplier</th><th>Product</th><th class="r">Price / unit</th><th class="r">Min. order</th><th>Rating</th><th>Ships from</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<button class="more" id="more"></button>
+</main>
+<footer class="wrap"><span>Portfolio project, not affiliated with any marketplace.</span><span>Example offers are made up.</span></footer>
+<script>
+const O = [{"s": "Supplier 08", "n": "cotton t-shirt", "m": "000", "p": 145.96, "px": 154.13, "q": 5, "r": 3.1, "rc": 794, "c": "Germany", "y": 12, "v": false}, {"s": "Supplier 09", "n": "ceramic coffee mug", "m": "001", "p": 175.34, "px": 191.07, "q": 5, "r": 4.1, "rc": 762, "c": "India", "y": 6, "v": false}, {"s": "Supplier 02", "n": "wireless earbuds", "m": "002", "p": 102.15, "px": 106.7, "q": 100, "r": 4.2, "rc": 432, "c": "Bangladesh", "y": 6, "v": false}, {"s": "Supplier 00", "n": "bluetooth speaker", "m": "003", "p": 136.22, "px": 141.95, "q": 1, "r": 3.0, "rc": 464, "c": "China", "y": 11, "v": false}, {"s": "Supplier 01", "n": "bluetooth speaker", "m": "004", "p": 174.17, "px": 189.09, "q": 10, "r": 4.8, "rc": 797, "c": "India", "y": 10, "v": true}, {"s": "Supplier 13", "n": "phone case", "m": "005", "p": 161.45, "px": 173.42, "q": 1, "r": 4.1, "rc": 778, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 09", "n": "bluetooth speaker", "m": "006", "p": 84.92, "px": 95.51, "q": 100, "r": 4.3, "rc": 687, "c": "India", "y": 6, "v": false}, {"s": "Supplier 09", "n": "wireless earbuds", "m": "007", "p": 111.01, "px": 140.43, "q": 5, "r": 3.1, "rc": 338, "c": "India", "y": 6, "v": false}, {"s": "Supplier 09", "n": "ceramic coffee mug", "m": "008", "p": 115.45, "px": 127.6, "q": 1, "r": 3.8, "rc": 362, "c": "India", "y": 6, "v": false}, {"s": "Supplier 06", "n": "stainless steel water bottle", "m": "009", "p": 145.78, "px": 185.81, "q": 50, "r": 3.6, "rc": 187, "c": "Turkey", "y": 4, "v": false}, {"s": "Supplier 00", "n": "wireless earbuds", "m": "010", "p": 130.6, "px": 157.63, "q": 5, "r": 4.7, "rc": 218, "c": "China", "y": 11, "v": false}, {"s": "Supplier 12", "n": "bluetooth speaker", "m": "011", "p": 91.27, "px": 112.42, "q": 5, "r": 4.2, "rc": 59, "c": "India", "y": 6, "v": true}, {"s": "Supplier 13", "n": "bluetooth speaker", "m": "012", "p": 106.46, "px": 109.3, "q": 1, "r": 3.8, "rc": 240, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 10", "n": "office chair", "m": "013", "p": 116.94, "px": 143.08, "q": 5, "r": 4.3, "rc": 687, "c": "Turkey", "y": 9, "v": false}, {"s": "Supplier 09", "n": "phone case", "m": "014", "p": 199.22, "px": 202.88, "q": 10, "r": 3.6, "rc": 378, "c": "India", "y": 6, "v": false}, {"s": "Supplier 08", "n": "office chair", "m": "015", "p": 2.06, "px": 42.92, "q": 5, "r": 4.5, "rc": 109, "c": "Germany", "y": 12, "v": false}, {"s": "Supplier 13", "n": "wireless earbuds", "m": "016", "p": 53.16, "px": 77.59, "q": 10, "r": 3.3, "rc": 789, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 01", "n": "LED strip light", "m": "017", "p": 15.51, "px": 59.67, "q": 50, "r": 3.1, "rc": 130, "c": "India", "y": 10, "v": true}, {"s": "Supplier 10", "n": "bluetooth speaker", "m": "018", "p": 50.28, "px": 55.42, "q": 50, "r": 4.7, "rc": 242, "c": "Turkey", "y": 9, "v": false}, {"s": "Supplier 05", "n": "phone case", "m": "019", "p": 156.59, "px": 177.18, "q": 20, "r": 3.4, "rc": 227, "c": "China", "y": 12, "v": false}, {"s": "Supplier 10", "n": "stainless steel water bottle", "m": "020", "p": 39.03, "px": 55.44, "q": 10, "r": 3.7, "rc": 549, "c": "Turkey", "y": 9, "v": false}, {"s": "Supplier 00", "n": "solar power bank", "m": "021", "p": 22.13, "px": 43.86, "q": 1, "r": 3.5, "rc": 194, "c": "China", "y": 11, "v": false}, {"s": "Supplier 11", "n": "cotton t-shirt", "m": "022", "p": 147.54, "px": 157.39, "q": 50, "r": 4.4, "rc": 127, "c": "Vietnam", "y": 12, "v": true}, {"s": "Supplier 02", "n": "cotton t-shirt", "m": "023", "p": 38.77, "px": 72.02, "q": 50, "r": 4.7, "rc": 561, "c": "Bangladesh", "y": 6, "v": false}, {"s": "Supplier 07", "n": "ceramic coffee mug", "m": "024", "p": 88.71, "px": 99.4, "q": 100, "r": 4.3, "rc": 679, "c": "India", "y": 6, "v": false}, {"s": "Supplier 03", "n": "ceramic coffee mug", "m": "025", "p": 29.9, "px": 32.21, "q": 20, "r": 3.4, "rc": 589, "c": "Vietnam", "y": 8, "v": true}, {"s": "Supplier 12", "n": "cotton t-shirt", "m": "026", "p": 172.16, "px": 216.43, "q": 20, "r": 3.9, "rc": 124, "c": "India", "y": 6, "v": true}, {"s": "Supplier 14", "n": "bluetooth speaker", "m": "027", "p": 88.79, "px": 129.54, "q": 20, "r": 3.9, "rc": 486, "c": "India", "y": 9, "v": false}, {"s": "Supplier 03", "n": "office chair", "m": "028", "p": 55.28, "px": 59.15, "q": 10, "r": 3.5, "rc": 154, "c": "Vietnam", "y": 8, "v": true}, {"s": "Supplier 06", "n": "cotton t-shirt", "m": "029", "p": 12.92, "px": 54.56, "q": 100, "r": 4.2, "rc": 783, "c": "Turkey", "y": 4, "v": false}, {"s": "Supplier 13", "n": "bluetooth speaker", "m": "030", "p": 84.09, "px": 121.47, "q": 20, "r": 3.1, "rc": 497, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 02", "n": "cotton t-shirt", "m": "031", "p": 196.15, "px": 222.86, "q": 1, "r": 3.4, "rc": 472, "c": "Bangladesh", "y": 6, "v": false}, {"s": "Supplier 04", "n": "office chair", "m": "032", "p": 150.53, "px": 192.13, "q": 1, "r": 3.4, "rc": 358, "c": "Italy", "y": 6, "v": false}, {"s": "Supplier 13", "n": "LED strip light", "m": "033", "p": 4.57, "px": 12.19, "q": 50, "r": 4.5, "rc": 262, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 04", "n": "office chair", "m": "034", "p": 22.07, "px": 23.35, "q": 20, "r": 4.7, "rc": 707, "c": "Italy", "y": 6, "v": false}, {"s": "Supplier 12", "n": "solar power bank", "m": "035", "p": 196.78, "px": 235.91, "q": 1, "r": 4.7, "rc": 12, "c": "India", "y": 6, "v": true}, {"s": "Supplier 11", "n": "bluetooth speaker", "m": "036", "p": 31.02, "px": 39.83, "q": 50, "r": 3.9, "rc": 476, "c": "Vietnam", "y": 12, "v": true}, {"s": "Supplier 14", "n": "kids backpack", "m": "037", "p": 90.43, "px": 127.95, "q": 10, "r": 3.4, "rc": 332, "c": "India", "y": 9, "v": false}, {"s": "Supplier 04", "n": "phone case", "m": "038", "p": 111.38, "px": 137.21, "q": 20, "r": 4.0, "rc": 707, "c": "Italy", "y": 6, "v": false}, {"s": "Supplier 03", "n": "ceramic coffee mug", "m": "039", "p": 61.59, "px": 90.67, "q": 20, "r": 3.9, "rc": 719, "c": "Vietnam", "y": 8, "v": true}, {"s": "Supplier 12", "n": "ceramic coffee mug", "m": "040", "p": 138.19, "px": 147.77, "q": 50, "r": 4.7, "rc": 102, "c": "India", "y": 6, "v": true}, {"s": "Supplier 00", "n": "LED strip light", "m": "041", "p": 194.87, "px": 222.54, "q": 1, "r": 4.0, "rc": 480, "c": "China", "y": 11, "v": false}, {"s": "Supplier 01", "n": "wireless earbuds", "m": "042", "p": 80.44, "px": 84.14, "q": 10, "r": 4.1, "rc": 121, "c": "India", "y": 10, "v": true}, {"s": "Supplier 14", "n": "cotton t-shirt", "m": "043", "p": 88.82, "px": 131.83, "q": 1, "r": 4.9, "rc": 101, "c": "India", "y": 9, "v": false}, {"s": "Supplier 01", "n": "kids backpack", "m": "044", "p": 31.73, "px": 52.16, "q": 5, "r": 4.7, "rc": 719, "c": "India", "y": 10, "v": true}, {"s": "Supplier 12", "n": "bluetooth speaker", "m": "045", "p": 186.77, "px": 208.03, "q": 10, "r": 4.6, "rc": 169, "c": "India", "y": 6, "v": true}, {"s": "Supplier 04", "n": "bluetooth speaker", "m": "046", "p": 140.1, "px": 187.23, "q": 1, "r": 4.5, "rc": 442, "c": "Italy", "y": 6, "v": false}, {"s": "Supplier 09", "n": "office chair", "m": "047", "p": 190.18, "px": 240.16, "q": 20, "r": 3.4, "rc": 284, "c": "India", "y": 6, "v": false}, {"s": "Supplier 05", "n": "LED strip light", "m": "048", "p": 64.55, "px": 69.78, "q": 10, "r": 3.1, "rc": 563, "c": "China", "y": 12, "v": false}, {"s": "Supplier 13", "n": "bluetooth speaker", "m": "049", "p": 197.63, "px": 230.51, "q": 5, "r": 4.0, "rc": 774, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 14", "n": "kids backpack", "m": "050", "p": 139.8, "px": 145.87, "q": 10, "r": 3.2, "rc": 417, "c": "India", "y": 9, "v": false}, {"s": "Supplier 07", "n": "office chair", "m": "051", "p": 186.56, "px": 201.15, "q": 20, "r": 3.8, "rc": 148, "c": "India", "y": 6, "v": false}, {"s": "Supplier 12", "n": "bluetooth speaker", "m": "052", "p": 170.96, "px": 187.95, "q": 10, "r": 5.0, "rc": 593, "c": "India", "y": 6, "v": true}, {"s": "Supplier 08", "n": "phone case", "m": "053", "p": 75.75, "px": 122.39, "q": 50, "r": 3.8, "rc": 794, "c": "Germany", "y": 12, "v": false}, {"s": "Supplier 12", "n": "ceramic coffee mug", "m": "054", "p": 164.24, "px": 213.28, "q": 50, "r": 4.7, "rc": 102, "c": "India", "y": 6, "v": true}, {"s": "Supplier 10", "n": "office chair", "m": "055", "p": 194.01, "px": 197.75, "q": 100, "r": 4.7, "rc": 690, "c": "Turkey", "y": 9, "v": false}, {"s": "Supplier 00", "n": "office chair", "m": "056", "p": 123.68, "px": 135.42, "q": 20, "r": 4.7, "rc": 720, "c": "China", "y": 11, "v": false}, {"s": "Supplier 04", "n": "phone case", "m": "057", "p": 72.01, "px": 93.54, "q": 100, "r": 4.2, "rc": 80, "c": "Italy", "y": 6, "v": false}, {"s": "Supplier 10", "n": "wireless earbuds", "m": "058", "p": 51.17, "px": 63.94, "q": 10, "r": 4.9, "rc": 452, "c": "Turkey", "y": 9, "v": false}, {"s": "Supplier 04", "n": "ceramic coffee mug", "m": "059", "p": 40.24, "px": 59.47, "q": 50, "r": 3.6, "rc": 716, "c": "Italy", "y": 6, "v": false}, {"s": "Supplier 11", "n": "ceramic coffee mug", "m": "060", "p": 194.73, "px": 240.26, "q": 5, "r": 4.3, "rc": 224, "c": "Vietnam", "y": 12, "v": true}, {"s": "Supplier 10", "n": "wireless earbuds", "m": "061", "p": 19.88, "px": 51.25, "q": 1, "r": 3.2, "rc": 134, "c": "Turkey", "y": 9, "v": false}, {"s": "Supplier 05", "n": "LED strip light", "m": "062", "p": 106.41, "px": 152.08, "q": 10, "r": 4.9, "rc": 479, "c": "China", "y": 12, "v": false}, {"s": "Supplier 13", "n": "cotton t-shirt", "m": "063", "p": 161.02, "px": 179.31, "q": 1, "r": 4.3, "rc": 766, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 00", "n": "solar power bank", "m": "064", "p": 124.1, "px": 171.26, "q": 100, "r": 4.8, "rc": 475, "c": "China", "y": 11, "v": false}, {"s": "Supplier 07", "n": "bluetooth speaker", "m": "065", "p": 23.67, "px": 35.41, "q": 10, "r": 4.5, "rc": 760, "c": "India", "y": 6, "v": false}, {"s": "Supplier 04", "n": "ceramic coffee mug", "m": "066", "p": 7.03, "px": 25.56, "q": 10, "r": 4.1, "rc": 376, "c": "Italy", "y": 6, "v": false}, {"s": "Supplier 13", "n": "phone case", "m": "067", "p": 164.93, "px": 169.51, "q": 1, "r": 5.0, "rc": 249, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 13", "n": "LED strip light", "m": "068", "p": 174.0, "px": 190.43, "q": 1, "r": 5.0, "rc": 148, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 05", "n": "solar power bank", "m": "069", "p": 158.1, "px": 170.0, "q": 1, "r": 3.2, "rc": 538, "c": "China", "y": 12, "v": false}, {"s": "Supplier 03", "n": "bluetooth speaker", "m": "070", "p": 189.11, "px": 191.28, "q": 1, "r": 4.4, "rc": 436, "c": "Vietnam", "y": 8, "v": true}, {"s": "Supplier 01", "n": "kids backpack", "m": "071", "p": 25.68, "px": 56.9, "q": 20, "r": 4.0, "rc": 464, "c": "India", "y": 10, "v": true}, {"s": "Supplier 08", "n": "ceramic coffee mug", "m": "072", "p": 144.31, "px": 155.06, "q": 10, "r": 3.2, "rc": 747, "c": "Germany", "y": 12, "v": false}, {"s": "Supplier 01", "n": "cotton t-shirt", "m": "073", "p": 18.7, "px": 22.97, "q": 5, "r": 4.1, "rc": 575, "c": "India", "y": 10, "v": true}, {"s": "Supplier 14", "n": "kids backpack", "m": "074", "p": 144.35, "px": 192.77, "q": 50, "r": 4.0, "rc": 672, "c": "India", "y": 9, "v": false}, {"s": "Supplier 03", "n": "kids backpack", "m": "075", "p": 161.54, "px": 203.8, "q": 1, "r": 3.5, "rc": 710, "c": "Vietnam", "y": 8, "v": true}, {"s": "Supplier 13", "n": "stainless steel water bottle", "m": "076", "p": 29.08, "px": 61.95, "q": 1, "r": 3.9, "rc": 429, "c": "United States", "y": 5, "v": false}, {"s": "Supplier 14", "n": "kids backpack", "m": "077", "p": 11.0, "px": 18.87, "q": 10, "r": 4.2, "rc": 497, "c": "India", "y": 9, "v": false}, {"s": "Supplier 10", "n": "office chair", "m": "078", "p": 135.86, "px": 160.19, "q": 50, "r": 4.9, "rc": 308, "c": "Turkey", "y": 9, "v": false}, {"s": "Supplier 06", "n": "phone case", "m": "079", "p": 35.55, "px": 54.56, "q": 1, "r": 3.9, "rc": 43, "c": "Turkey", "y": 4, "v": false}];
+O.forEach((o,i)=>o.id=i);
+const $=s=>document.querySelector(s);
+const money=v=>'$'+v.toFixed(2);
+const median=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):0};
+function picks(ok){
+	const cheap=[...ok].sort((a,b)=>a.p-b.p)[0];
+	const rated=[...ok].sort((a,b)=>b.r-a.r||b.rc-a.rc||a.p-b.p)[0];
+	const med=median(ok.map(o=>o.r));
+	const best=ok.filter(o=>o.r>=med).sort((a,b)=>a.p-b.p||b.r-a.r||b.rc-a.rc)[0];
+	return {cheap,rated,best,med,ok};
+}
+const mk=k=>`<svg class="mark" viewBox="0 0 60 60"><use href="#m-${k}"/></svg>`;
+let showAll=false;
+function table(q,P){
+	const rows=[...O].sort((a,b)=>(a.q>q)-(b.q>q)||a.p-b.p);
+	const list=showAll?rows:rows.slice(0,12);
+	$('#rows').innerHTML=list.map(o=>{
+		const closed=o.q>q, best=o===P.best, pick=o===P.cheap||o===P.rated;
+		const k=best?'best':pick?'pick':closed?'closed':'open';
+		const note=best?'<span class="why">Best buy</span>':closed?`<span class="need">needs ${o.q}+</span>`:o===P.cheap?'Cheapest':o===P.rated?'Best rated':'';
+		return `<tr class="${best?'best':''}${closed?' closed':''}"><td>${mk(k)}</td><td>${best?`<span class="hl c">${o.s}</span>`:o.s}</td><td>${o.n}</td><td class="r num">${best?`<span class="hl b">${money(o.p)}</span>`:money(o.p)}</td><td class="r num">${o.q}</td><td class="num">★ ${o.r.toFixed(1)} (${o.rc})</td><td>${o.c}</td><td>${note}</td></tr>`;
+	}).join('');
+	$('#more').textContent=showAll?'Show the first 12 only':`Show all ${O.length} offers`;
+	$('#tcount').textContent=`${P.ok.length} of ${O.length} can take ${q} units`;
+}
+function left(q,P){
+	const n=O.length-P.ok.length;
+	$('#left').innerHTML=`<b>${P.ok.length} offers</b> can take ${q} units.`+(n?` ${n} need a bigger order and are set aside.`:'');
+}
+function setQ(q){
+	q=+q; const r=$('#q'); r.value=q; $('#qv').textContent=q+(q===1?' unit':' units');
+	r.style.setProperty('--f',((q-1)/(r.max-1)*100)+'%');
+	document.querySelectorAll('.ticks button').forEach(b=>b.classList.toggle('on',+b.dataset.q===q));
+	const ok=O.filter(o=>o.q<=q); if(!ok.length) return;
+	const P=picks(ok); left(q,P); table(q,P); render(q,P);
+}
+document.querySelectorAll('.ticks button').forEach(b=>{b.style.left=((b.dataset.q-1)/199*100)+'%';b.onclick=()=>setQ(b.dataset.q)});
+$('#q').addEventListener('input',e=>setQ(e.target.value));
+$('#more').onclick=()=>{showAll=!showAll;setQ($('#q').value)};
+
+function render(q,P){
+	const order=[...O].sort((a,b)=>a.p-b.p);
+	$('#wall').innerHTML=order.map(o=>{const k=o===P.best?'best':(o===P.cheap||o===P.rated)?'pick':o.q>q?'closed':'open';return `<svg class="${k==='best'?'best':''}" viewBox="0 0 60 60"><use href="#m-${k}"/></svg>`}).join('');
+	const top=[...P.ok].sort((a,b)=>a.p-b.p).slice(0,7);
+	if(!top.includes(P.best)) top[6]=P.best;
+	$('#ranked-q').textContent=`for ${q} units`;
+	$('#ranked').innerHTML=top.map(o=>{const best=o===P.best,pick=o===P.cheap||o===P.rated;const tag=best?'<span class="tag">BEST BUY</span>':o===P.cheap?'<span class="tag n">CHEAPEST</span>':o===P.rated?'<span class="tag n">BEST RATED</span>':'';
+		return `<div class="rrow${best?' best':''}">${mk(best?'best':pick?'pick':'open')}<div><b>${best?`<span class="hl">${o.s}</span>`:o.s}</b><small>${o.n} · min. ${o.q} · ★ ${o.r.toFixed(1)} · ${o.c}</small></div>${tag||'<span></span>'}<span class="p num">${best?`<span class="hl b">${money(o.p)}</span>`:money(o.p)}</span></div>`}).join('');
+}
+setQ(50);</script></body></html>
