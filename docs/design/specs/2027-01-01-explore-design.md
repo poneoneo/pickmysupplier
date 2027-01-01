@@ -1,6 +1,6 @@
 # Explore « la meilleure offre d'abord »
 
-Status: brouillon, à valider.
+Status: approuvé le 2027-01-01.
 
 Légende : **[décidé]** = choisi ou confirmé par l'utilisateur ;
 **[choix de conception]** = tranché en rédigeant.
