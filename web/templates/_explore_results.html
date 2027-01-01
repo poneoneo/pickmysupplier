@@ -10,12 +10,12 @@
 {% if empty_dataset %}
 <p class="empty">This dataset has no offers yet.</p>
 {% else %}
-<p class="coverage">Ratings for {{ cov.ratings }} % of offers · MOQ for {{ cov.moq }} % <a class="download" data-feature="csv_export" data-step="clicked" href="{{ download_url }}">Download CSV</a></p>
+<p class="coverage">Ratings for {{ cov.ratings }} % of offers · MOQ for {{ cov.moq }} %</p>
 {% if no_ratings %}
 <p class="note">This search has no ratings, so offers can only be compared on price and MOQ.</p>
 {% endif %}
 
-<p class="ex-left">
+<p class="ex-left" role="status">
 	{%- if has_quantity -%}
 	<strong>{{ "{:,}".format(accepted_count) }} offer{{ "" if accepted_count == 1 else "s" }}</strong> can take {{ quantity_label }}.
 	{%- if result.excluded_by_moq %} {{ "{:,}".format(result.excluded_by_moq) }} need{{ "s" if result.excluded_by_moq == 1 else "" }} a bigger order and {{ "is" if result.excluded_by_moq == 1 else "are" }} set aside.{% endif %}

@@ -32,6 +32,6 @@
 			</tbody>
 		</table>
 	</div>
-	{% if table_rows|length > table_first %}<button type="button" class="ex-more" data-show-all hidden data-label-all="Show all {{ '{:,}'.format(table_rows|length) }} offers" data-label-few="Show the first {{ table_first }} only">Show all {{ "{:,}".format(table_rows|length) }} offers</button>{% endif %}
+	{% if table_rows|length > table_first %}<button type="button" class="ex-more" data-show-all aria-expanded="false" hidden data-label-all="Show all {{ '{:,}'.format(table_rows|length) }} offers" data-label-few="Show the first {{ table_first }} only">Show all {{ "{:,}".format(table_rows|length) }} offers</button>{% endif %}
 {% endif %}
 </section>

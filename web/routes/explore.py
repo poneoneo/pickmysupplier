@@ -319,8 +319,12 @@ def explore(
 				"optional": key in ("product", "country", "years"),
 			}
 		)
+	# A history restore (Back button, page not in htmx's cache) replaces the whole body:
+	# it gets the full page, never the results fragment.
 	is_results_swap = (
-		request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target", "results") == "results"
+		request.headers.get("HX-Request") == "true"
+		and request.headers.get("HX-History-Restore-Request") != "true"
+		and request.headers.get("HX-Target", "results") == "results"
 	)
 	context = {
 		"empty_dataset": df.empty,
@@ -352,7 +356,25 @@ def explore(
 		context["examples"] = _examples(df, unavailable)
 	if is_results_swap:
 		return render(request, "_explore_results.html", nav_active="explore", oob=True, **context)
-	return render(request, "explore.html", nav_active="explore", datasets=list(list_datasets(sid)), oob=False, **context)
+	count = len(df)
+
+	def dataset_name(key: str, current: bool) -> str:
+		"""Name of a dataset in the selector; the open one also says how many offers it has.
+
+		:param key: dataset key
+		:type key: str
+		:param current: whether it is the open dataset
+		:type current: bool
+		:return: text of the option
+		:rtype: str
+		"""
+		name = "Example" if key == EXAMPLE_KEY else key
+		size = f" · {count:,} offer{'' if count == 1 else 's'}" if current else ""
+		return f"{name}{size}, made up" if key == EXAMPLE_KEY else f"{name}{size}"
+
+	return render(
+		request, "explore.html", nav_active="explore", datasets=list(list_datasets(sid)), dataset_name=dataset_name, oob=False, **context
+	)
 
 
 _UNSAFE_FILENAME = re.compile(r"[^\w .()-]")

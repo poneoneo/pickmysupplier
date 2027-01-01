@@ -157,7 +157,7 @@ def _example(client, query: str = "", headers: dict | None = None) -> str:
 
 def test_quantity_control_server_rendered(client):
 	html = _example(client)
-	assert "Any quantity" in html and 'type="number" id="quantity" name="quantity"' in html
+	assert "Any quantity" in html and 'id="quantity" name="quantity"' in html
 	slider = html[html.index("data-quantity-slider") - 200 : html.index("data-quantity-slider") + 300]
 	assert "hidden" in slider
 	assert "<noscript><button class=\"button primary\" type=\"submit\">Apply</button></noscript>" in html
@@ -283,3 +283,56 @@ def test_highlighter_is_css_only(client):
 	rule = css[css.index(".hl::before") : css.index(".hl.b::before")]
 	assert "data:image/svg+xml" in rule
 	assert ">Best buy<" in _example(client, "&quantity=50")
+
+
+# --- Final review fixes -------------------------------------------------------------
+
+
+def test_chart_text_is_readable():
+	from web.charts import light_option
+
+	out = light_option({"xAxis": {"type": "value"}, "yAxis": [{"type": "category"}], "legend": {}, "series": []})
+	assert out["textStyle"]["fontSize"] == 20
+	assert out["xAxis"]["axisLabel"]["fontSize"] == 18 and out["yAxis"][0]["axisLabel"]["fontSize"] == 18
+	assert out["legend"]["textStyle"]["fontSize"] == 20 and out["tooltip"]["textStyle"]["fontSize"] == 20
+
+
+def test_best_buy_tag_stays_on_phones_and_long_names_wrap():
+	css = _css()
+	phone = css[css.index("@media (max-width: 960px)") :]
+	assert ".ex-tag" not in phone.split("display: none")[0].split("}")[-1]
+	assert ".ex-rrow .ex-tag, .ex-rrow > span:empty { display: none; }" not in phone
+	hl = css[css.index(".hl {") : css.index("}", css.index(".hl {"))]
+	assert "nowrap" not in hl and "box-decoration-break: clone" in hl
+	assert ".hl.b { white-space: nowrap; }" in css
+
+
+def test_results_announce_the_sentence_not_the_wall(client):
+	html = _example(client, "&quantity=20")
+	assert '<div id="results">' in html
+	assert '<p class="ex-left" role="status">' in html
+
+
+def test_quantity_field_is_text_so_bad_input_reaches_the_server(client):
+	html = _example(client)
+	assert 'type="text" id="quantity" name="quantity"' in html and 'inputmode="numeric"' in html
+	r = client.get("/explore?dataset=example&quantity=1,000")
+	assert "Enter a whole number of units" in r.text
+
+
+def test_head_names_the_example_and_holds_the_csv_link(client):
+	html = _example(client)
+	head = html[html.index('class="ex-head"') : html.index('class="qty"')]
+	assert "Example · 80 offers, made up" in head and "Download CSV" in head
+
+
+def test_script_survives_history_restore():
+	js = (Path(__file__).resolve().parents[2] / "web" / "static" / "js" / "explore.js").read_text(encoding="utf-8")
+	assert "htmx:historyRestore" in js and "WeakSet" in js and "dataset.ready" not in js
+
+
+def test_back_button_gets_the_whole_page(client):
+	# htmx asks the server again when the page is not in its history cache (Back button):
+	# that request must get the full page, not the results fragment that replaces the body.
+	r = client.get("/explore?dataset=example&quantity=10", headers={"HX-Request": "true", "HX-History-Restore-Request": "true"})
+	assert 'class="site-header"' in r.text and 'class="qty"' in r.text and 'id="results"' in r.text

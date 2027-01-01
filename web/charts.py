@@ -8,6 +8,10 @@ _FONT = "Inter, sans-serif"
 _MAP_RANGE = ["#d3dae8", "#15296b"]
 
 
+_TEXT_SIZE = 20
+_AXIS_SIZE = 18
+
+
 def light_option(option: dict) -> dict:
 	"""Return a deep copy of an ECharts option recolored for the light site theme.
 
@@ -19,7 +23,16 @@ def light_option(option: dict) -> dict:
 	out = copy.deepcopy(option)
 	out["color"] = list(LIGHT_SERIES_COLORS)
 	out["backgroundColor"] = "transparent"
-	out.setdefault("textStyle", {}).update(color=_TEXT_COLOR, fontFamily=_FONT)
+	out.setdefault("textStyle", {}).update(color=_TEXT_COLOR, fontFamily=_FONT, fontSize=_TEXT_SIZE)
+	# Axis labels may be 18 px (as on the home chart); everything else is 20 px, the site minimum.
+	for name in ("xAxis", "yAxis"):
+		axes = out.get(name)
+		for axis in axes if isinstance(axes, list) else [axes] if isinstance(axes, dict) else []:
+			axis.setdefault("axisLabel", {})["fontSize"] = _AXIS_SIZE
+			axis.setdefault("nameTextStyle", {})["fontSize"] = _AXIS_SIZE
+	if isinstance(out.get("legend"), dict):
+		out["legend"].setdefault("textStyle", {})["fontSize"] = _TEXT_SIZE
+	out.setdefault("tooltip", {}).setdefault("textStyle", {})["fontSize"] = _TEXT_SIZE
 	for series in out.get("series") or []:
 		if "color" in series.get("label", {}):
 			series["label"]["color"] = _TEXT_COLOR

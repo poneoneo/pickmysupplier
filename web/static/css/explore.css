@@ -27,7 +27,7 @@ main.container:has(.explore) { max-width: 1424px; padding-inline: 32px; }
 /* Head: title, dataset */
 .explore .explore-form { display: block; margin: 0 0 1.25rem; }
 .ex-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 1.5rem; padding: 0.5rem 0 1.5rem; }
-.ex-dataset { display: flex; align-items: center; gap: 0.75rem; }
+.ex-dataset { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; }
 .ex-dataset-label { color: var(--text-secondary); }
 .ex-dataset select { font: inherit; padding: 0.55rem 0.8rem; border: 1px solid var(--border); border-radius: 2px; background: #fff; color: var(--text); }
 
@@ -86,7 +86,8 @@ main.container:has(.explore) { max-width: 1424px; padding-inline: 32px; }
 .ex-price { font-family: var(--font-display); font-stretch: 116%; font-size: 1.625rem; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* The highlighter: a quick, uneven stroke of yellow felt-tip. Decorative: the words "Best buy" carry the meaning. */
-.hl { position: relative; z-index: 0; white-space: nowrap; }
+.hl { position: relative; z-index: 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.hl.b { white-space: nowrap; }
 .hl::before {
 	content: "";
 	position: absolute;
@@ -133,7 +134,9 @@ main.container:has(.explore) { max-width: 1424px; padding-inline: 32px; }
 	.ex-rrow { grid-template-columns: 30px minmax(0, 1fr); gap: 0.25rem 0.75rem; padding: 12px 14px; }
 	.ex-rrow .ex-price { grid-column: 2; }
 	.ex-rrow .mark { width: 30px; height: 30px; }
-	.ex-rrow .ex-tag, .ex-rrow > span:empty { display: none; }
+	.ex-rrow > span:empty { display: none; }
+	/* The tag stays: on a phone it is the only word saying which row is the best buy. */
+	.ex-rrow .ex-tag { grid-column: 2; justify-self: start; }
 	.ex-rrow .ex-price { font-size: 1.375rem; }
 	/* Phone: supplier, price, minimum order and rating stay. */
 	.ex-table .opt { display: none; }
