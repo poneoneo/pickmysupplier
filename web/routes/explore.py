@@ -26,6 +26,7 @@ from sourcing_intel_cli.chart_builder import (
 from sourcing_intel_cli.data_coverage import example_questions, mark_missing_values, unavailable_columns
 from sourcing_intel_cli.explore_data import load_products_with_suppliers
 from sourcing_intel_cli.ingest import DEMO_DB, ensure_demo_db
+from web import explore_view
 from web.charts import chart_context
 from web.datasets_web import EXAMPLE_KEY, list_datasets, resolve_dataset
 from web.rendering import render
@@ -85,6 +86,19 @@ def format_rating(score: object, count: object) -> str:
 		return "— · No reviews yet"
 	reviews = 0 if pd.isna(count) else int(count)
 	return f"{float(score):.1f} ({reviews})"
+
+
+def quantity_label(quantity: int | None) -> str:
+	"""Text shown next to the slider.
+
+	:param quantity: wanted quantity, None for any
+	:type quantity: int | None
+	:return: ``Any quantity``, ``1 unit`` or ``50 units``
+	:rtype: str
+	"""
+	if quantity is None:
+		return "Any quantity"
+	return f"{quantity:,} unit" + ("" if quantity == 1 else "s")
 
 
 def offer_view(row: pd.Series, show_verified: bool) -> dict:
@@ -275,12 +289,16 @@ def explore(
 	)
 	result = filter_offers(df, flt)
 	direction = "desc" if dir == "desc" else "asc"
-	offers = _sorted(result.offers, sort, direction)
+	shown = explore_view.displayed_offers(df, flt)
 	show_verified = "verification_mode" not in unavailable
-	picks = [
-		{"key": p.key, "label": p.label, "rule": p.rule, **offer_view(p.row, show_verified)}
-		for p in best_picks(result.offers)
-	]
+	picks = best_picks(result.offers)
+
+	def view(row: pd.Series) -> dict:
+		return offer_view(row, show_verified)
+
+	moq = df["minimum_to_order"] if "minimum_to_order" in df.columns else pd.Series(dtype=float)
+	ticks = explore_view.quantity_ticks(None if moq.dropna().empty else int(moq.max()))
+	table = explore_view.table_rows(_sorted(shown, sort, direction), picks, qty, view)
 	base = {
 		"dataset": dataset,
 		"quantity": quantity.strip(),
@@ -307,14 +325,22 @@ def explore(
 		"empty_dataset": df.empty,
 		"cov": {k: round(v * 100) for k, v in coverage(df).items()},
 		"no_ratings": no_ratings,
-		"picks": picks,
-		"rows": [offer_view(r, show_verified) for _, r in offers.iterrows()],
+		"ticks": ticks,
+		"tick_index": 0 if qty is None else explore_view.slider_index(ticks, qty) + 1,
+		"quantity_label": quantity_label(qty),
+		"accepted_count": len(result.offers),
+		"wall": explore_view.wall(shown, picks, qty),
+		"ranked": explore_view.ranked(result.offers, picks, qty, view),
+		"table_rows": table,
+		"table_first": explore_view.TABLE_FIRST,
+		"has_picks": bool(picks),
 		"result": result,
 		"show_verified": show_verified,
 		"headers": headers,
 		"unrated_url": "/explore?" + _query({**base, "show_unrated": "1"}),
 		"unknown_moq_url": "/explore?" + _query({**base, "show_unknown_moq": "1"}),
 		"has_quantity": qty is not None,
+		"quantity": qty,
 		"form": base,
 		"qty_error": qty_error,
 		"rating_error": rating_error,

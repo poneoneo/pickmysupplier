@@ -69,7 +69,8 @@ def test_invalid_rating_never_500(client):
 
 def test_empty_after_filters(client_with_dataset):
 	html = client_with_dataset.get("/explore?dataset=mine&quantity=1").text
-	assert "No offer matches these filters" in html and "need more than your quantity" in html
+	assert "No offer matches these filters" in html and "a bigger order" in html
+	assert "ex-wall" not in html and "ex-ranked" not in html
 
 
 def test_other_session_dataset_is_not_reachable(client_a, client_b_with_dataset):
@@ -148,3 +149,108 @@ def test_csv_neutralises_formulas(client_with_dataset):
 		con.execute("UPDATE Supplier SET name = '=HYPERLINK(' || id || ')'")
 	text = client_with_dataset.get("/explore/download?dataset=mine").text
 	assert "'=HYPERLINK(" in text and ",=HYPERLINK" not in text
+
+
+def _example(client, query: str = "", headers: dict | None = None) -> str:
+	return client.get(f"/explore?dataset=example{query}", headers=headers or {}).text
+
+
+def test_quantity_control_server_rendered(client):
+	html = _example(client)
+	assert "Any quantity" in html and 'type="number" id="quantity" name="quantity"' in html
+	slider = html[html.index("data-quantity-slider") - 200 : html.index("data-quantity-slider") + 300]
+	assert "hidden" in slider
+	assert "<noscript><button class=\"button primary\" type=\"submit\">Apply</button></noscript>" in html
+
+
+def test_results_show_wall_and_ranked_list(client):
+	html = _example(client, "&quantity=50")
+	assert "Cheapest that can ship" in html and "for 50 units" in html
+	assert html.count(">BEST BUY<") == 1
+	assert "offers</strong> can take 50 units." in html and "a bigger order" in html
+	assert html.count('class="sq-') == 80
+
+
+def test_no_quantity_lists_cheapest_offers(client):
+	html = _example(client)
+	assert "Cheapest offers" in html and "sq-closed" not in html
+
+
+def test_best_buy_highlighted_in_list_and_table(client):
+	html = _example(client, "&quantity=50")
+	ranked = html[html.index("ex-ranked") : html.index('id="offers"')]
+	table = html[html.index('id="offers"') :]
+	assert ranked.count('class="hl') == 2
+	best_row = table[table.index('<tr class="best') : table.index("</tr>", table.index('<tr class="best'))]
+	assert best_row.count('class="hl') == 2 and "Best buy" in best_row
+
+
+def test_table_keeps_closed_rows_greyed_at_the_end(client):
+	html = _example(client, "&quantity=10")
+	table = html[html.index('id="offers"') :]
+	rows = table.split("<tr")[2:]
+	closed = [i for i, r in enumerate(rows) if r.startswith(' class=" closed"') or ' closed"' in r[:40]]
+	assert closed and closed == list(range(len(rows) - len(closed), len(rows)))
+	assert "needs 20+" in table or "needs 50+" in table or "needs 100+" in table
+
+
+def test_table_shows_all_rows_in_html(client):
+	html = _example(client)
+	table = html[html.index('id="offers"') :]
+	assert table.count("<tr") == 81 and table.count("data-extra") == 60
+	assert "Show all 80 offers" in table
+
+
+def test_htmx_swap_sends_table_out_of_band(client):
+	html = _example(client, "&quantity=20", {"HX-Request": "true"})
+	assert 'id="offers" class="ex-offers" hx-swap-oob="true"' in html and "ask-form" not in html
+
+
+def test_question_sits_between_results_and_table(client):
+	html = _example(client)
+	assert html.index('id="results"') < html.index("ask-form") < html.index('id="offers"')
+
+
+def test_slider_counts_as_a_filter_change(client):
+	html = _example(client)
+	field = html[html.index('id="quantity"') - 40 : html.index('id="quantity"') + 300]
+	assert 'data-feature="explore_filters" data-step="changed"' in field
+
+
+def _big_dataset(client, n: int, supplier: str = "s") -> None:
+	"""A session dataset of n offers from distinct suppliers."""
+	from sourcing_intel_cli.engine_and_database import add_products_to_db, add_suppliers_to_db, create_db_engine, save_all_changes
+
+	db = Path("sessions") / _sid(client) / "db"
+	db.mkdir(parents=True, exist_ok=True)
+	engine = create_db_engine(db_url=f"sqlite:///{db / 'sourcing_intel_big.sqlite'}")
+	suppliers = [
+		{"name": f"{supplier}{i}", "verified_type": "unknown", "sopi_level": 1, "country_name": "chine",
+		 "gold_supplier_year": "2", "supplier_service_score": 4.0}
+		for i in range(n)
+	]
+	from sourcing_intel_cli.demo_data import generate_demo_data
+
+	template = generate_demo_data()[1][0]
+	products = [
+		{**template, "name": f"item {i}", "supplied_by": f"{supplier}{i}", "minimum_to_order": 1.0,
+		 "min_price": float(i + 1), "max_price": float(i + 2), "review_score": 4.0, "review_count": 10.0}
+		for i in range(n)
+	]
+	from sqlmodel import SQLModel
+
+	save_all_changes(engine, SQLModel)
+	add_suppliers_to_db(suppliers, engine)
+	add_products_to_db(products, engine)
+
+
+def test_wall_cap_is_said(client):
+	_big_dataset(client, 300)
+	html = client.get("/explore?dataset=big").text
+	assert "First 240 of 300 offers." in html and html.count('class="sq-') == 240
+
+
+def test_supplier_name_is_escaped(client):
+	_big_dataset(client, 3, supplier="<b>x</b>")
+	html = client.get("/explore?dataset=big").text
+	assert "<b>x</b>" not in html and "&lt;b&gt;x&lt;/b&gt;" in html
