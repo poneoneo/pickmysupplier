@@ -316,6 +316,7 @@ def explore(
 				"label": label,
 				"url": "/explore?" + _query({**base, "sort": key, "dir": "desc" if active and direction == "asc" else "asc"}),
 				"arrow": (" ▼" if direction == "desc" else " ▲") if active else "",
+				"optional": key in ("product", "country", "years"),
 			}
 		)
 	is_results_swap = (

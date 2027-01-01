@@ -131,6 +131,7 @@ sourcing_intel_cli_project/
 │   ├── rate_limit.py               #   limiteur à fenêtre glissante, en mémoire
 │   ├── charts.py                   #   light_option() / chart_context() : options ECharts thème clair
 │   ├── home_demo.py                #   démo de l'accueil : 8 offres + un état par seuil de quantité (best_picks)
+│   ├── explore_view.py             #   Explore : repères du curseur, mur de carrés, liste classée, lignes du tableau (pur)
 │   ├── datasets_web.py             #   jeux de données ouvrables par un visiteur (exemple + les siens)
 │   ├── admin_password.py           #   `python -m web.admin_password` : produit ADMIN_PASSWORD_HASH (propriétaire seulement)
 │   ├── analytics/                  #   mesure d'audience anonyme (SQLite `analytics/analytics.sqlite`)
@@ -148,7 +149,7 @@ sourcing_intel_cli_project/
 │   ├── routes/                     #   pages.py (Home, Help, world.json), explore.py, nl.py (questions),
 │   │                                 search.py (relevés en direct), credits.py (pastille + formulaire de clé)
 │   ├── templates/                  #   base.html, home/help/explore/search.html + fragments HTMX (_*.html), _marks.html (carrés, logo)
-│   └── static/                     #   css/site.css + home.css, js/charts.js + explore.js + home.js, vendor/ (echarts, htmx)
+│   └── static/                     #   css/site.css + home.css + explore.css, js/charts.js + explore.js + home.js + count_switch.js, vendor/ (echarts, htmx)
 └── sourcing_intel_cli/
     ├── __init__.py                  # Charge .env (ou st.secrets en repli, utile pour app.py sur Streamlit Cloud) : SCRAPINGBEE_API_KEY, GROQ_API_KEY, LOGURU_LEVEL
     ├── nl_search.py                    # build_query_spec() (Groq, JSON mode) + apply_query_spec()
@@ -622,6 +623,23 @@ le numéro, relancer `python -m pytest`, puis commit.
   dans `home.js`. `tests/web/test_home_browser.py` utilise un vrai Chromium et
   est **ignoré en CI** (navigateur non installé) : le lancer en local. ECharts
   n'est plus chargé sur l'accueil.
+
+- **Explore « la meilleure offre d'abord » le 2027-01-01** — spec et maquette
+  (qui fait foi) : `docs/design/specs/2027-01-01-explore-*`, plan
+  `docs/design/plans/2027-01-01-explore.md`. Direction B choisie par
+  l'utilisateur : grand curseur de quantité (« Any » puis 1, 10, 20, 50, 100…
+  jusqu'à la plus grande MOQ du jeu, positions égales), mur d'un carré par
+  offre (240 au plus), liste des 7 moins chères qui peuvent livrer (le Best
+  buy toujours dedans), question en langage naturel, puis le tableau
+  (`#offers`, mis à jour hors bande pour ne jamais effacer la question) avec
+  les offres à commande trop grosse grisées à la fin. **Surligneur jaune** sur
+  le nom et le prix du Best buy, voulu « comme un feutre mal tenu » : image SVG
+  en CSS (`.hl::before`), jamais une étiquette nette ; plus de fond rose sous
+  la ligne Best buy. Le serveur calcule tout (`best_picks.py` puis
+  `web/explore_view.py`) ; `explore.js` ne fait que remplir le champ
+  quantité et relancer HTMX (250 ms). Une offre est identifiée par
+  `(supplier_name, product_name)` car `filter_offers` renumérote les lignes.
+  20 px minimum (18 px au téléphone), page aussi large que l'en-tête.
 
 ## Prochaines étapes possibles (non commencées)
 

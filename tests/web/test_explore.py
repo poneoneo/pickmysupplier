@@ -254,3 +254,32 @@ def test_supplier_name_is_escaped(client):
 	_big_dataset(client, 3, supplier="<b>x</b>")
 	html = client.get("/explore?dataset=big").text
 	assert "<b>x</b>" not in html and "&lt;b&gt;x&lt;/b&gt;" in html
+
+
+def _css() -> str:
+	return (Path(__file__).resolve().parents[2] / "web" / "static" / "css" / "explore.css").read_text(encoding="utf-8")
+
+
+def _sizes_px(css: str) -> list[float]:
+	import re
+
+	return [float(v) * (16 if unit == "rem" else 1) for v, unit in re.findall(r"font-size:\s*([\d.]+)(rem|px)", css)]
+
+
+def test_explore_css_and_sizes(client):
+	import re
+
+	html = _example(client)
+	assert re.search(r'href="/static/css/explore\.css\?v=[0-9a-f]{10}"', html)
+	css = _css()
+	phone = css[css.index("@media (max-width: 960px)") :]
+	computer = css[: css.index("@media (max-width: 960px)")]
+	assert min(_sizes_px(computer)) >= 20
+	assert min(_sizes_px(phone)) >= 18
+
+
+def test_highlighter_is_css_only(client):
+	css = _css()
+	rule = css[css.index(".hl::before") : css.index(".hl.b::before")]
+	assert "data:image/svg+xml" in rule
+	assert ">Best buy<" in _example(client, "&quantity=50")

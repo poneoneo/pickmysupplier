@@ -1,0 +1,143 @@
+/* Explore, "the best offer first" (docs/design/specs/2027-01-01-explore-design.md).
+Nothing under 20 px on a computer, 18 px on a phone. Red = the best buy; yellow = the highlighter. */
+.explore {
+	--red: #d1125a;
+	--yellow: #ffd60a;
+	--body: #2c3752;
+	--hairline: #e4e9f2;
+	--thumb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 40'%3E%3Cpath d='M18 13l-7 7 7 7M34 13l7 7-7 7' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath fill='%23fff' d='M23 17h6v6h-6z'/%3E%3C/svg%3E");
+	font-size: 1.25rem;
+	line-height: 1.5;
+}
+main:has(.explore) { overflow-x: clip; }
+/* The table needs the room: as wide as the header. */
+main.container:has(.explore) { max-width: 1424px; padding-inline: 32px; }
+@media (max-width: 960px) { main.container:has(.explore) { padding-inline: 16px; } }
+.explore h1 { margin: 0; font-size: 2.75rem; font-weight: 650; letter-spacing: -0.02em; }
+.explore h2 { margin: 0; font-family: var(--font-display); font-stretch: 116%; font-weight: 650; letter-spacing: -0.02em; }
+.explore :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* The old, smaller sizes of the shared rules, raised to the page's minimum. */
+.explore .note, .explore .coverage, .explore .hidden-notes, .explore .field, .explore .example-q,
+.explore .table-wrap table, .explore .empty, .explore .understood li { font-size: 1.25rem; }
+.explore .field { font-weight: 600; }
+.explore .field input, .explore .field select { font-size: 1.25rem; border-radius: 2px; }
+.explore .button { font-size: 1.25rem; border-radius: 2px; }
+
+/* Head: title, dataset */
+.explore .explore-form { display: block; margin: 0 0 1.25rem; }
+.ex-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 1.5rem; padding: 0.5rem 0 1.5rem; }
+.ex-dataset { display: flex; align-items: center; gap: 0.75rem; }
+.ex-dataset-label { color: var(--text-secondary); }
+.ex-dataset select { font: inherit; padding: 0.55rem 0.8rem; border: 1px solid var(--border); border-radius: 2px; background: #fff; color: var(--text); }
+
+/* Quantity */
+.qty { position: relative; padding: 22px 26px 18px; border: 1px solid var(--border); border-radius: 2px; }
+.qty-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.qty-title { font-size: 1.5rem; font-weight: 600; }
+.qty-value { font-family: var(--font-display); font-stretch: 116%; font-size: 2rem; font-weight: 650; line-height: 1; white-space: nowrap; }
+.qty-slider { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 14px 0 0; background: none; cursor: grab; touch-action: pan-y; }
+.qty-slider[hidden], .qty-ticks[hidden] { display: none; }
+.qty-slider:active { cursor: grabbing; }
+.qty-slider::-webkit-slider-runnable-track { height: 10px; background: linear-gradient(90deg, var(--accent) var(--filled, 0%), var(--border) var(--filled, 0%)); }
+.qty-slider::-moz-range-track { height: 10px; background: linear-gradient(90deg, var(--accent) var(--filled, 0%), var(--border) var(--filled, 0%)); }
+.qty-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 52px; height: 40px; margin-top: -15px; border: 0; border-radius: 2px; background: var(--accent) var(--thumb) center / 52px 40px; box-shadow: 0 2px 6px rgb(13 24 54 / 0.3); }
+.qty-slider::-moz-range-thumb { box-sizing: border-box; width: 52px; height: 40px; border: 0; border-radius: 2px; background: var(--accent) var(--thumb) center / 52px 40px; box-shadow: 0 2px 6px rgb(13 24 54 / 0.3); }
+.qty-slider:hover::-webkit-slider-thumb { background-color: var(--accent-light); }
+.qty-slider:hover::-moz-range-thumb { background-color: var(--accent-light); }
+/* Stops are evenly spaced: the handle's middle travels from 26 px to 26 px before the end. */
+.qty-ticks { position: relative; height: 2.25rem; margin: 0 26px; }
+.qty-ticks button { position: absolute; top: 0; left: var(--at); transform: translateX(-50%); padding: 4px 8px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 1.25rem; cursor: pointer; white-space: nowrap; }
+.qty-ticks button.on { color: var(--text); font-weight: 600; }
+.qty-ticks button:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.qty-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 1.5rem; margin-top: 0.75rem; }
+.qty-fields .field { flex-direction: row; align-items: center; gap: 0.75rem; }
+.qty-fields .field input { width: 7.5rem; }
+.qty-fields .field-error:empty { display: none; }
+
+/* The sentence, the wall, the ranked list */
+.coverage { margin: 0 0 0.5rem; }
+.ex-left { margin: 0 0 1.5rem; color: var(--body); }
+.ex-left strong { color: var(--text); font-weight: 650; }
+.ex-demo { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 2rem; align-items: start; margin-bottom: 2rem; }
+.ex-wall { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 2px; list-style: none; }
+.ex-wall li { position: relative; }
+.ex-wall .mark { display: block; width: 100%; height: auto; }
+/* The white square needs its frame on a white page. */
+.explore .sq-closed .mark, .ex-legend li:last-child .mark, .ex-table tr.closed .mark { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ex-wall .sq-best { z-index: 1; transform: scale(1.35); filter: drop-shadow(0 4px 8px rgb(209 18 90 / 0.35)); }
+.ex-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; margin: 1rem 0 0; padding: 0; list-style: none; color: var(--body); }
+.ex-legend li { display: flex; align-items: center; gap: 0.5rem; }
+.ex-legend .mark { flex: none; width: 22px; height: 22px; }
+.ex-cap { margin: 0.75rem 0 0; color: var(--text-secondary); }
+.ex-ranked { border: 1px solid var(--accent); background: #fff; box-shadow: 0 18px 40px rgb(13 24 54 / 0.14); overflow: hidden; }
+.ex-ranked header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 14px 20px; border-bottom: 1px solid var(--hairline); }
+.ex-ranked h2 { font-size: 1.375rem; font-weight: 600; }
+.ex-ranked header span { color: var(--text-secondary); white-space: nowrap; }
+.ex-ranked ol { margin: 0; padding: 0; list-style: none; }
+.ex-rrow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 1rem; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--hairline); }
+.ex-rrow:last-child { border-bottom: 0; }
+.ex-rrow .mark { width: 36px; height: 36px; }
+.ex-rwho b { font-weight: 650; }
+.ex-rwho small { display: block; color: var(--text-secondary); font-size: 1.25rem; overflow-wrap: anywhere; }
+.ex-rrow.best { box-shadow: inset 5px 0 0 var(--red); }
+.ex-tag { padding: 3px 8px; background: var(--red); color: #fff; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+.ex-tag.navy { background: var(--accent); }
+.ex-price { font-family: var(--font-display); font-stretch: 116%; font-size: 1.625rem; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* The highlighter: a quick, uneven stroke of yellow felt-tip. Decorative: the words "Best buy" carry the meaning. */
+.hl { position: relative; z-index: 0; white-space: nowrap; }
+.hl::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: 0.08em -0.55em -0.18em -0.45em;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3Cpath fill='%23ffd60a' fill-opacity='.92' d='M14 14c8-6 20-4 34-5 40-2 90 1 130-3 18-2 34-1 46 2 5 1 4 6 6 9-3 5 2 9 0 14 3 4-1 9 2 13-2 5 1 8-4 10-30 2-62-1-96 1-40 2-80 0-112 2-8 0-14-2-16-6-2-4 2-8-1-12 2-5-1-9 1-13-3-4 2-8 6-12z'/%3E%3Cpath fill='%23ffe45c' fill-opacity='.7' d='M20 18c60-2 130 0 200-3l1 4c-70 3-140 1-201 3z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.35' d='M16 40c70 1 140-2 210 0l-1 5c-70-1-140 2-209-1z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.25' d='M10 27c80-1 150 1 222-2v3C160 31 90 29 10 31z'/%3E%3Cpath fill='%23ffd60a' fill-opacity='.8' d='M2 30c3-6 8-10 14-12l-2 24c-6-2-11-6-12-12z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+	transform: rotate(-2.6deg) skewX(-10deg);
+}
+.hl.b::before { inset: 0.16em -0.7em -0.1em -0.35em; transform: rotate(2deg) skewX(6deg); }
+.hl.c::before { inset: 0.02em -0.55em -0.08em -0.45em; transform: rotate(-1.2deg) skewX(-4deg); }
+
+/* The table */
+.ex-offers { margin-top: 2.5rem; }
+.ex-offers-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.75rem; }
+.ex-offers-head h2 { font-size: 1.875rem; }
+.ex-offers-head span { color: var(--text-secondary); }
+.explore .table-wrap { position: relative; border: 0; border-radius: 0; }
+.explore .table-wrap th { background: none; border-bottom: 2px solid var(--accent); }
+.explore .table-wrap th, .explore .table-wrap td { padding: 0.75rem; }
+.ex-table .mark { display: block; width: 28px; height: 28px; }
+.ex-table td.num { text-align: right; }
+.ex-table tr.best td:first-child { box-shadow: inset 4px 0 0 var(--red); }
+.ex-table tr.best td:nth-child(2) { font-weight: 650; }
+.ex-table tr.closed td { color: #7b8499; }
+.ex-table .why { color: var(--red); font-weight: 650; }
+.ex-table .pick-note { color: var(--accent); font-weight: 600; }
+.ex-table tr[data-extra].folded { display: none; }
+.ex-more { display: block; width: 100%; margin: 1rem 0 0; padding: 0.9rem; border: 1px solid var(--border); border-radius: 2px; background: #fff; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.ex-more:hover { border-color: var(--accent); }
+.ex-more[hidden] { display: none; }
+
+@media (max-width: 960px) {
+	.explore { font-size: 1.125rem; }
+	.explore h1 { font-size: 2.25rem; }
+	.explore .note, .explore .coverage, .explore .hidden-notes, .explore .field, .explore .example-q,
+	.explore .table-wrap table, .explore .empty, .explore .understood li,
+	.explore .field input, .explore .field select, .explore .button,
+	.qty-ticks button, .ex-rwho small, .ex-tag { font-size: 1.125rem; }
+	.qty { padding: 18px 16px 14px; }
+	.qty-title { font-size: 1.25rem; }
+	.qty-value { font-size: 1.625rem; }
+	.qty-ticks { margin: 0 20px; }
+	.ex-demo { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+	.ex-rrow { grid-template-columns: 30px minmax(0, 1fr); gap: 0.25rem 0.75rem; padding: 12px 14px; }
+	.ex-rrow .ex-price { grid-column: 2; }
+	.ex-rrow .mark { width: 30px; height: 30px; }
+	.ex-rrow .ex-tag, .ex-rrow > span:empty { display: none; }
+	.ex-rrow .ex-price { font-size: 1.375rem; }
+	/* Phone: supplier, price, minimum order and rating stay. */
+	.ex-table .opt { display: none; }
+}
+@media (max-width: 480px) {
+	.qty-ticks button:nth-child(even):not(.on) { visibility: hidden; }
+}
