@@ -244,3 +244,16 @@ h1 { font-family: var(--font-display); font-stretch: 116%; }
 
 /* Read by screen readers only. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Shared by Explore and Help. */
+/* The highlighter: a quick, uneven stroke of yellow felt-tip. A background, not a pseudo-element,
+so each line of a long wrapped name gets its own stroke. Decorative: the words carry the meaning. */
+.hl {
+	padding: 0.06em 0.4em 0.02em;
+	margin: 0 -0.3em;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3Cg transform='rotate(-1.6 120 30)'%3E%3Cpath fill='%23ffd60a' fill-opacity='.92' d='M14 14c8-6 20-4 34-5 40-2 90 1 130-3 18-2 34-1 46 2 5 1 4 6 6 9-3 5 2 9 0 14 3 4-1 9 2 13-2 5 1 8-4 10-30 2-62-1-96 1-40 2-80 0-112 2-8 0-14-2-16-6-2-4 2-8-1-12 2-5-1-9 1-13-3-4 2-8 6-12z'/%3E%3Cpath fill='%23ffe45c' fill-opacity='.7' d='M20 18c60-2 130 0 200-3l1 4c-70 3-140 1-201 3z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.35' d='M16 40c70 1 140-2 210 0l-1 5c-70-1-140 2-209-1z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.25' d='M10 27c80-1 150 1 222-2v3C160 31 90 29 10 31z'/%3E%3Cpath fill='%23ffd60a' fill-opacity='.8' d='M2 30c3-6 8-10 14-12l-2 24c-6-2-11-6-12-12z'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+.hl.b { white-space: nowrap; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3Cg transform='rotate(1.8 120 30)'%3E%3Cpath fill='%23ffd60a' fill-opacity='.92' d='M14 14c8-6 20-4 34-5 40-2 90 1 130-3 18-2 34-1 46 2 5 1 4 6 6 9-3 5 2 9 0 14 3 4-1 9 2 13-2 5 1 8-4 10-30 2-62-1-96 1-40 2-80 0-112 2-8 0-14-2-16-6-2-4 2-8-1-12 2-5-1-9 1-13-3-4 2-8 6-12z'/%3E%3Cpath fill='%23ffe45c' fill-opacity='.7' d='M20 18c60-2 130 0 200-3l1 4c-70 3-140 1-201 3z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.35' d='M16 40c70 1 140-2 210 0l-1 5c-70-1-140 2-209-1z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.25' d='M10 27c80-1 150 1 222-2v3C160 31 90 29 10 31z'/%3E%3Cpath fill='%23ffd60a' fill-opacity='.8' d='M2 30c3-6 8-10 14-12l-2 24c-6-2-11-6-12-12z'/%3E%3C/g%3E%3C/svg%3E"); }
+.hl.c { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60' preserveAspectRatio='none'%3E%3Cg transform='rotate(-0.8 120 30)'%3E%3Cpath fill='%23ffd60a' fill-opacity='.92' d='M14 14c8-6 20-4 34-5 40-2 90 1 130-3 18-2 34-1 46 2 5 1 4 6 6 9-3 5 2 9 0 14 3 4-1 9 2 13-2 5 1 8-4 10-30 2-62-1-96 1-40 2-80 0-112 2-8 0-14-2-16-6-2-4 2-8-1-12 2-5-1-9 1-13-3-4 2-8 6-12z'/%3E%3Cpath fill='%23ffe45c' fill-opacity='.7' d='M20 18c60-2 130 0 200-3l1 4c-70 3-140 1-201 3z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.35' d='M16 40c70 1 140-2 210 0l-1 5c-70-1-140 2-209-1z'/%3E%3Cpath fill='%23e9bf00' fill-opacity='.25' d='M10 27c80-1 150 1 222-2v3C160 31 90 29 10 31z'/%3E%3Cpath fill='%23ffd60a' fill-opacity='.8' d='M2 30c3-6 8-10 14-12l-2 24c-6-2-11-6-12-12z'/%3E%3C/g%3E%3C/svg%3E"); }

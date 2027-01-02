@@ -1,52 +1,94 @@
 {% extends "base.html" %}
+{% from "_marks.html" import mark, mark_symbols %}
 {% block title %}Help · PickMySupplier{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ static_url('css/pages.css') }}">{% endblock %}
 {% block content %}
-<article class="prose">
-<h1 data-feature-shown="help:opened">Help</h1>
+<div class="hx">
+{{ mark_symbols() }}
+<header class="px-head">
+	<h1 data-feature-shown="help:opened">Help</h1>
+	<p class="px-lead">Everything the site does, in six short parts.</p>
+</header>
 
-<h2>1. Get your free ScrapingBee key</h2>
-<p>There is no shared scraping key on this site: every visitor uses their own free ScrapingBee account, so your searches never compete with anyone else's quota.</p>
-<ol>
-	<li>Go to <a href="https://www.scrapingbee.com" rel="noopener noreferrer" target="_blank">scrapingbee.com</a> and create a free account.</li>
-	<li>Your dashboard shows your API key at the top of the page, under <strong>API Key</strong>. Copy it.</li>
-	<li>Paste it on the Search page. The key is kept in server memory for your visit only, never written to disk, and shown back as <code>••••</code> plus its last 4 characters.</li>
-</ol>
-<p>The free plan includes trial credits (check their pricing page for the current amount).</p>
+<div class="hx-grid">
+	<nav class="hx-toc" aria-label="On this page">
+		<ol>
+			<li><a href="#key">Your free key</a></li>
+			<li><a href="#cost">What a search costs</a></li>
+			<li><a href="#fields">What each field means</a></li>
+			<li><a href="#picks">Reading the picks</a></li>
+			<li><a href="#data">Your data</a></li>
+			<li><a href="#privacy">Privacy</a></li>
+		</ol>
+	</nav>
 
-<h2>2. What a search costs</h2>
-<ul>
-	{% for m in modes %}
-	<li><span class="num">{{ m.credits }} credits / page</span>, about {{ m.products }} products, {{ m.duration }} per page (an estimate).</li>
-	{% endfor %}
-</ul>
-<p>If the marketplace blocks the search with a captcha, it stops at the first blocked page to save your credits.</p>
+	<article class="hx-body">
+		<section id="key" aria-labelledby="key-title">
+			<h2 id="key-title">Get your free ScrapingBee key</h2>
+			<p>There is no shared scraping key on this site: every visitor uses their own free ScrapingBee account, so your searches never compete with anyone else's quota.</p>
+			<ol class="hx-steps">
+				<li><span class="hx-n" aria-hidden="true">1</span><div>Go to <a href="https://www.scrapingbee.com" rel="noopener noreferrer" target="_blank">scrapingbee.com</a> and create a free account.</div></li>
+				<li><span class="hx-n" aria-hidden="true">2</span><div>Your dashboard shows your API key at the top of the page, under <strong>API Key</strong>. Copy it.</div></li>
+				<li><span class="hx-n" aria-hidden="true">3</span><div>Paste it on the <a href="/search">Search</a> page. The key is kept in server memory for your visit only, never written to disk, and shown back as <code>••••</code> plus its last 4 characters.</div></li>
+			</ol>
+			<p>The free plan includes trial credits (check their pricing page for the current amount).</p>
+		</section>
 
-<h2>3. What each field means</h2>
-<ul>
-	<li><strong>Price (min / max)</strong>: the price range shown for one unit, in US dollars.</li>
-	<li><strong>MOQ</strong>: the minimum order quantity. The unit is assumed to be pieces, because the marketplace does not always say.</li>
-	<li><strong>MOQ unknown</strong>: the listing did not state a minimum. It does not mean there is no minimum.</li>
-	<li><strong>Review score / reviews</strong>: the average rating and how many reviews it is based on. A 5.0 from 2 reviews is weaker evidence than a 4.7 from 400.</li>
-	<li><strong>No reviews yet</strong>: the product has no rating at all. It is not a rating of zero, and it is never counted as one.</li>
-	<li><strong>Units sold</strong>: orders reported by the marketplace.</li>
-	<li><strong>Certifications, product / shipping / supplier service ratings</strong>: only in the free example; a live search can't read them. When a field is missing, the site says so instead of showing a made-up value.</li>
-	<li><strong>Years as a supplier</strong> and <strong>country</strong>: how long the supplier has been on the marketplace, and where it is based.</li>
-</ul>
+		<section id="cost" aria-labelledby="cost-title">
+			<h2 id="cost-title">What a search costs</h2>
+			{% for m in modes %}
+			<dl class="sx-receipt">
+				<div><dt>Per page</dt><dd>{{ m.credits }} credits</dd></div>
+				<div><dt>Offers</dt><dd>≈ {{ m.products }}</dd></div>
+				<div><dt>Time</dt><dd>{{ m.duration }}</dd></div>
+			</dl>
+			{% endfor %}
+			<p>The time is an estimate measured on real searches. If the marketplace blocks the search with a captcha, it stops at the first blocked page to save your credits.</p>
+		</section>
 
-<h2>4. Reading the best-pick cards</h2>
-<p>Each card highlights one offer for one reason (for example the lowest price, or the best rated with enough reviews). The reason is written on the card. A pick is never the only good offer: the full table is always complete, and offers with missing data stay in the list rather than being hidden.</p>
+		<section id="fields" aria-labelledby="fields-title">
+			<h2 id="fields-title">What each field means</h2>
+			<dl class="hx-fields">
+				<div><dt>Price (min / max)</dt><dd>The price range shown for one unit, in US dollars.</dd></div>
+				<div><dt>MOQ</dt><dd>The minimum order quantity. The unit is assumed to be pieces, because the marketplace does not always say.</dd></div>
+				<div><dt>MOQ unknown</dt><dd>The listing did not state a minimum. It does not mean there is no minimum.</dd></div>
+				<div><dt>Review score / reviews</dt><dd>The average rating and how many reviews it is based on. A 5.0 from 2 reviews is weaker evidence than a 4.7 from 400.</dd></div>
+				<div><dt>No reviews yet</dt><dd>The product has no rating at all. It is not a rating of zero, and it is never counted as one.</dd></div>
+				<div><dt>Units sold</dt><dd>Orders reported by the marketplace.</dd></div>
+				<div><dt>Certifications, product / shipping / supplier service ratings</dt><dd>Only in the free example; a live search can't read them. When a field is missing, the site says so instead of showing a made-up value.</dd></div>
+				<div><dt>Years as a supplier, country</dt><dd>How long the supplier has been on the marketplace, and where it is based.</dd></div>
+			</dl>
+		</section>
 
-<h2>5. Your data</h2>
-<p>Every search has its own dataset, and datasets never mix. Your data lasts for this browser session only and is deleted from the server after 48 hours.</p>
-<p>Not ready to spend credits? <a href="/explore?dataset=example">Open the free example</a>.</p>
+		<section id="picks" aria-labelledby="picks-title">
+			<h2 id="picks-title">Reading the picks</h2>
+			<p>In Explore, set how many units you need. Each offer is one square, cheapest first:</p>
+			<ul class="hx-legend">
+				<li>{{ mark("best") }}<div><b>Best buy</b>: the cheapest offer among the better-rated half (rated at or above the median). Its name and price get <span class="hl">a stroke of yellow highlighter</span>.</div></li>
+				<li>{{ mark("pick") }}<div><b>Cheapest</b> (lowest price) and <b>Best rated</b> (highest rating, then most reviews).</div></li>
+				<li>{{ mark("open") }}<div><b>Takes your quantity</b>: its minimum order is at or below yours.</div></li>
+				<li>{{ mark("closed") }}<div><b>Needs a bigger order</b>: shown in grey at the end of the table, never hidden.</div></li>
+			</ul>
+			<p>A pick is never the only good offer: the full table is always there, and offers with missing data stay in the list rather than being hidden.</p>
+		</section>
 
-<h2>6. Privacy</h2>
-<p>This site measures its audience anonymously: which pages and features are used, for how long, and where visitors come from (the referring site only) and a device category (mobile, tablet or desktop, from the screen width). It sets no advertising cookie, stores no IP address, keeps no text you type, and never sells or shares this data. Measurement data is kept for 90 days.</p>
-<p>To leave your visits out, use the switch below. It applies to this browser only.</p>
-{#- Shown by count_switch.js, the only place that writes localStorage["pms_no_track"] (read by track.js). -#}
-<div class="notrack" data-no-track-wrap hidden>
-	<button type="button" class="switch" data-no-track aria-pressed="false" aria-describedby="no-track-note"><span class="switch-mark" aria-hidden="true"></span>Don't count my visits</button>
-	<span class="notrack-note" id="no-track-note" data-no-track-note>This browser only.</span>
+		<section id="data" aria-labelledby="data-title">
+			<h2 id="data-title">Your data</h2>
+			<p>Every search has its own dataset, and datasets never mix. Your data lasts for this browser session only and is deleted from the server after 48 hours.</p>
+			<p>Not ready to spend credits? <a href="/explore?dataset=example">Open the free example</a>.</p>
+		</section>
+
+		<section id="privacy" aria-labelledby="privacy-title">
+			<h2 id="privacy-title">Privacy</h2>
+			<p>This site measures its audience anonymously: which pages and features are used, for how long, and where visitors come from (the referring site only) and a device category (mobile, tablet or desktop, from the screen width). It sets no advertising cookie, stores no IP address, keeps no text you type, and never sells or shares this data. Measurement data is kept for 90 days.</p>
+			<p>To leave your visits out, use the switch below. It applies to this browser only.</p>
+			{#- Shown by count_switch.js, the only place that writes localStorage["pms_no_track"] (read by track.js). -#}
+			<div class="notrack" data-no-track-wrap hidden>
+				<button type="button" class="switch" data-no-track aria-pressed="false" aria-describedby="no-track-note"><span class="switch-mark" aria-hidden="true"></span>Don't count my visits</button>
+				<span class="notrack-note" id="no-track-note" data-no-track-note>This browser only.</span>
+			</div>
+		</section>
+	</article>
 </div>
-</article>
+</div>
 {% endblock %}

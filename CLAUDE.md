@@ -641,6 +641,17 @@ le numéro, relancer `python -m pytest`, puis commit.
   `(supplier_name, product_name)` car `filter_offers` renumérote les lignes.
   20 px minimum (18 px au téléphone), page aussi large que l'en-tête.
 
+- **Search et Help en « Signal rouge » le 2027-01-01** — conception courte :
+  `docs/design/specs/2027-01-01-search-help-design.md`. Une feuille `pages.css`
+  pour les deux pages (20 px minimum, 18 px au téléphone). Search : grand champ,
+  boutons − / + autour du nombre de pages (`pages.js`, masqués sans JavaScript),
+  estimation en reçu (phrase d'origine gardée en `visually-hidden`, reçu
+  `aria-hidden`), encadré « How a search runs ». Help : sommaire collant, ancres
+  (`/help#key`…), champs en liste de définitions, « Reading the picks » avec les
+  quatre carrés d'Explore. Le surligneur `.hl` vit maintenant dans `site.css` et
+  est un fond SVG cloné par ligne (un nom long sur deux lignes garde un trait par
+  ligne) : ne pas revenir à un `::before`.
+
 ## Prochaines étapes possibles (non commencées)
 
 - Commitizen (version bump + changelog automatique) et packaging pipx —

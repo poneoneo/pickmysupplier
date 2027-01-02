@@ -279,8 +279,8 @@ def test_explore_css_and_sizes(client):
 
 
 def test_highlighter_is_css_only(client):
-	css = _css()
-	rule = css[css.index(".hl::before") : css.index(".hl.b::before")]
+	css = (Path(__file__).resolve().parents[2] / "web" / "static" / "css" / "site.css").read_text(encoding="utf-8")
+	rule = css[css.index(".hl {") : css.index(".hl.b {")]
 	assert "data:image/svg+xml" in rule
 	assert ">Best buy<" in _example(client, "&quantity=50")
 
@@ -302,9 +302,10 @@ def test_best_buy_tag_stays_on_phones_and_long_names_wrap():
 	phone = css[css.index("@media (max-width: 960px)") :]
 	assert ".ex-tag" not in phone.split("display: none")[0].split("}")[-1]
 	assert ".ex-rrow .ex-tag, .ex-rrow > span:empty { display: none; }" not in phone
-	hl = css[css.index(".hl {") : css.index("}", css.index(".hl {"))]
-	assert "nowrap" not in hl and "box-decoration-break: clone" in hl
-	assert ".hl.b { white-space: nowrap; }" in css
+	site = (Path(__file__).resolve().parents[2] / "web" / "static" / "css" / "site.css").read_text(encoding="utf-8")
+	hl = site[site.index(".hl {") : site.index("}", site.index(".hl {"))]
+	assert "nowrap" not in hl and "box-decoration-break: clone" in hl and "::before" not in site[site.index(".hl {") :]
+	assert ".hl.b { white-space: nowrap;" in site
 
 
 def test_results_announce_the_sentence_not_the_wall(client):

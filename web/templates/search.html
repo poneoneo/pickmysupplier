@@ -1,46 +1,73 @@
 {% extends "base.html" %}
 {% from "_explore_macros.html" import field_error %}
+{% from "_marks.html" import mark, mark_symbols %}
 {% block title %}Search · PickMySupplier{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ static_url('css/pages.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/pages.js') }}" defer></script>{% endblock %}
 {% block content %}
-<h1 data-feature-shown="search:opened">Search</h1>
-<p class="lead">Type what you source: offers appear in the table page by page, then compare them in Explore.</p>
+<div class="sx">
+{{ mark_symbols() }}
+<header class="px-head">
+	<h1 data-feature-shown="search:opened">Search</h1>
+	<p class="px-lead">Type what you source. Offers arrive page by page, then you compare them in Explore.</p>
+</header>
 
-<form id="search-form" class="search-form" method="post" action="/search" hx-post="/search" hx-target="#job-area" hx-swap="innerHTML">
-	<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-	<label class="field">Keywords
-		<input type="text" name="keywords" maxlength="200" placeholder="e.g. wireless earbuds" value="{{ form.keywords }}" autocomplete="off" required>
-		{{ field_error("keywords-error", errors.keywords) }}
-	</label>
+<div class="sx-grid">
+	<div class="sx-main">
+		<form id="search-form" class="sx-card" method="post" action="/search" hx-post="/search" hx-target="#job-area" hx-swap="innerHTML">
+			<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+			<label class="sx-keywords">
+				<span class="sx-label">What do you source?</span>
+				<input type="text" name="keywords" maxlength="200" placeholder="e.g. wireless earbuds" value="{{ form.keywords }}" autocomplete="off" required>
+				{{ field_error("keywords-error", errors.keywords) }}
+			</label>
 
-	<p class="mode-note"><span class="num">{{ mode.credits }} credits/page · ≈ {{ mode.products }} products/page.</span> Gets {{ mode.gains }} · {{ mode.lacks[:1]|upper }}{{ mode.lacks[1:] }}.</p>
+			<div class="sx-pages">
+				<label class="sx-label" for="pages">Pages to read</label>
+				<div class="sx-stepper">
+					<button type="button" data-pages-step="-1" aria-label="One page less" hidden>−</button>
+					<input type="number" id="pages" name="pages" min="1" max="50" step="1" value="{{ form.pages }}" inputmode="numeric">
+					<button type="button" data-pages-step="1" aria-label="One page more" hidden>+</button>
+				</div>
+				{{ field_error("pages-error", errors.pages) }}
+			</div>
 
-	<label class="field">Pages
-		<input type="number" name="pages" min="1" max="50" step="1" value="{{ form.pages }}" inputmode="numeric">
-		{{ field_error("pages-error", errors.pages) }}
-	</label>
+			{#- hx-target="this": without it the refresh inherits the form's #job-area target and lands there. -#}
+			<div id="estimate" class="estimate" aria-live="polite"
+				hx-get="/search/estimate" hx-target="this"
+				hx-trigger="load, change[target.name=='pages'] from:#search-form, input[target.name=='pages'] delay:400ms from:#search-form, credits-changed[!document.querySelector('.job-running')] from:body"
+				hx-include="#search-form [name='pages']"
+				hx-swap="innerHTML">{% include "_search_estimate.html" %}</div>
 
-	{#- hx-target="this": without it the refresh inherits the form's #job-area target and lands there. -#}
-	<div id="estimate" class="estimate" aria-live="polite"
-		hx-get="/search/estimate" hx-target="this"
-		hx-trigger="load, change[target.name=='pages'] from:#search-form, input[target.name=='pages'] delay:400ms from:#search-form, credits-changed[!document.querySelector('.job-running')] from:body"
-		hx-include="#search-form [name='pages']"
-		hx-swap="innerHTML">{% include "_search_estimate.html" %}</div>
-</form>
+			<p class="mode-note"><span class="num">{{ mode.credits }} credits/page · ≈ {{ mode.products }} products/page.</span> Gets {{ mode.gains }}. {{ mode.lacks[:1]|upper }}{{ mode.lacks[1:] }}.</p>
+		</form>
 
-{# Outside the form: the key form it can open is a form of its own. Refreshed when the key changes. #}
-<div id="search-submit" class="search-submit" hx-get="/search" hx-select="#search-submit" hx-disinherit="hx-select" hx-trigger="credits-changed from:body" hx-swap="outerHTML">
-	{% if not has_key %}
-	<div class="callout">
-		Searching uses your own free ScrapingBee key.
-		<button type="button" class="credits-link" data-feature="key" data-step="form_opened" hx-get="/key?slot=search-key-slot" hx-target="#search-key-slot" hx-swap="innerHTML">Add my key</button>
-		<a href="/help">Where to find one</a>
-		<div id="search-key-slot"></div>
+		{# Outside the form: the key form it can open is a form of its own. Refreshed when the key changes. #}
+		<div id="search-submit" class="search-submit" hx-get="/search" hx-select="#search-submit" hx-disinherit="hx-select" hx-trigger="credits-changed from:body" hx-swap="outerHTML">
+			{% if not has_key %}
+			<div class="callout">
+				Searching uses your own free ScrapingBee key.
+				<button type="button" class="credits-link" data-feature="key" data-step="form_opened" hx-get="/key?slot=search-key-slot" hx-target="#search-key-slot" hx-swap="innerHTML">Add my key</button>
+				<a href="/help#key">Where to find one</a>
+				<div id="search-key-slot"></div>
+			</div>
+			{% endif %}
+			<button class="button primary sx-start" type="submit" form="search-form" data-feature="search" data-step="started"{% if not has_key %} disabled{% endif %}>Start the search</button>
+		</div>
 	</div>
-	{% endif %}
-	<button class="button primary" type="submit" form="search-form" data-feature="search" data-step="started"{% if not has_key %} disabled{% endif %}>Start the search</button>
+
+	<aside class="sx-how" aria-labelledby="how-title">
+		<h2 id="how-title">How a search runs</h2>
+		<ol>
+			<li>{{ mark("open") }}<div><b>Pages come in one by one.</b> Each page's offers appear in the table as soon as it is read.</div></li>
+			<li>{{ mark("closed") }}<div><b>Every offer is checked.</b> A broken row is set aside, a missing value stays missing, and a captcha stops the search to save your credits.</div></li>
+			<li>{{ mark("best") }}<div><b>Compare in Explore.</b> Set your quantity and the best buy gets the red cross.</div></li>
+		</ol>
+	</aside>
 </div>
 
 {# Why a search did not start: kept apart so the search on screen (table, polling) stays. #}
 <div id="search-message" aria-live="polite">{% if not interrupted %}{% include "_search_message.html" %}{% endif %}</div>
 <div id="job-area" aria-live="polite">{% include "_search_result.html" %}</div>
+</div>
 {% endblock %}
