@@ -2,6 +2,12 @@
 <p class="field-error" role="alert">{{ estimate_error }}</p>
 {% elif estimate %}
 <span hidden data-feature-shown="search:estimated"></span>
-<p class="num">≈ {{ "{:,}".format(estimate.products) }} products · ≈ {{ estimate.duration }} · {{ "{:,}".format(estimate.cost) }} credits{% if estimate.used_after is not none %} · {{ "{:,}".format(estimate.used_after) }} / {{ "{:,}".format(estimate.maximum) }} used after this search{% endif %}</p>
+<p class="visually-hidden">≈ {{ "{:,}".format(estimate.products) }} products · ≈ {{ estimate.duration }} · {{ "{:,}".format(estimate.cost) }} credits{% if estimate.used_after is not none %} · {{ "{:,}".format(estimate.used_after) }} / {{ "{:,}".format(estimate.maximum) }} used after this search{% endif %}</p>
+<dl class="sx-receipt" aria-hidden="true">
+	<div><dt>Products</dt><dd>≈ {{ "{:,}".format(estimate.products) }}</dd></div>
+	<div><dt>Time</dt><dd>≈ {{ estimate.duration }}</dd></div>
+	<div><dt>Credits</dt><dd>{{ "{:,}".format(estimate.cost) }}</dd></div>
+</dl>
+{% if estimate.used_after is not none %}<p class="sx-after" aria-hidden="true"><b>{{ "{:,}".format(estimate.used_after) }} / {{ "{:,}".format(estimate.maximum) }}</b> credits used after this search</p>{% endif %}
 {% if estimate.over %}<p class="warning">This may use more credits than you have left — the search stops by itself when they run out.</p>{% endif %}
 {% endif %}
