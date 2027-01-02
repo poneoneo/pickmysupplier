@@ -2,7 +2,8 @@
 {% from "_explore_macros.html" import field_error %}
 {% from "_marks.html" import mark, mark_symbols %}
 {% block title %}Search · PickMySupplier{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ static_url('css/pages.css') }}">{% endblock %}
+{#- After site.css, so equal rules here win. -#}
+{% block styles %}<link rel="stylesheet" href="{{ static_url('css/pages.css') }}">{% endblock %}
 {% block scripts %}<script src="{{ static_url('js/pages.js') }}" defer></script>{% endblock %}
 {% block content %}
 <div class="sx">
