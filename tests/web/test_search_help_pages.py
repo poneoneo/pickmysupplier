@@ -25,7 +25,7 @@ def test_search_form_is_large_and_shows_the_receipt(client):
 	assert 'data-pages-step="-1"' in html and 'data-pages-step="1"' in html
 	receipt = html[html.index('class="sx-receipt"') :]
 	assert "Products" in receipt and "Time" in receipt and "Credits" in receipt
-	assert "How a search runs" in html and html.count('class="mark"') >= 3
+	assert "How a search runs" in html and html.count('class="mark"') >= 1
 
 
 def test_receipt_keeps_the_sentence_for_screen_readers(client):
@@ -48,3 +48,23 @@ def test_help_shows_steps_fields_and_the_squares(client):
 	assert html.count("<dt") >= 8
 	picks = html[html.index('id="picks"') : html.index('id="data"')]
 	assert picks.count('class="mark"') == 4 and 'class="hl' in picks
+
+
+def test_help_does_not_promise_offers_are_never_set_aside(client):
+	picks = client.get("/help").text
+	picks = picks[picks.index('id="picks"') : picks.index('id="data"')]
+	assert "rather than being hidden" not in picks
+	assert "lets you show them" in picks
+	assert "If no offer is rated, the cheapest gets it." in picks
+
+
+def test_search_steps_do_not_reuse_the_quantity_squares(client):
+	html = client.get("/search").text
+	how = html[html.index('class="sx-how"') : html.index("</aside>")]
+	assert '#mark-closed' not in how and '#mark-open' not in how
+	assert how.count('class="hx-n"') == 2
+
+
+def test_search_errors_do_not_look_like_the_key_tip():
+	css = CSS.read_text(encoding="utf-8")
+	assert '.sx .callout[role="alert"]' in css

@@ -64,12 +64,12 @@
 			<h2 id="picks-title">Reading the picks</h2>
 			<p>In Explore, set how many units you need. Each offer is one square, cheapest first:</p>
 			<ul class="hx-legend">
-				<li>{{ mark("best") }}<div><b>Best buy</b>: the cheapest offer among the better-rated half (rated at or above the median). Its name and price get <span class="hl">a stroke of yellow highlighter</span>.</div></li>
+				<li>{{ mark("best") }}<div><b>Best buy</b>: the cheapest offer among the better-rated half (rated at or above the median). Its name and price get <span class="hl">a stroke of yellow highlighter</span>. If no offer is rated, the cheapest gets it.</div></li>
 				<li>{{ mark("pick") }}<div><b>Cheapest</b> (lowest price) and <b>Best rated</b> (highest rating, then most reviews).</div></li>
 				<li>{{ mark("open") }}<div><b>Takes your quantity</b>: its minimum order is at or below yours.</div></li>
 				<li>{{ mark("closed") }}<div><b>Needs a bigger order</b>: shown in grey at the end of the table, never hidden.</div></li>
 			</ul>
-			<p>A pick is never the only good offer: the full table is always there, and offers with missing data stay in the list rather than being hidden.</p>
+			<p>A pick is never the only good offer: the full table is always there. Offers with an unknown minimum or no rating can be set aside by your filters; Explore says how many and lets you show them.</p>
 		</section>
 
 		<section id="data" aria-labelledby="data-title">
