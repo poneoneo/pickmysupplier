@@ -38,7 +38,7 @@ main.container:has(.sx, .hx) { max-width: 1424px; padding-inline: 32px; overflow
 .sx-receipt > div { padding: 14px 16px; }
 .sx-receipt > div + div { border-left: 1px solid var(--hairline); }
 .sx-receipt dt { color: var(--text-secondary); font-size: 1.25rem; }
-.sx-receipt dd { margin: 0; font-family: var(--font-display); font-stretch: 116%; font-size: 2rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sx-receipt dd { margin: 0; white-space: nowrap; font-family: var(--font-display); font-stretch: 116%; font-size: 2rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .sx-after { margin: 0.5rem 0 0; color: var(--body); }
 .sx-after b { color: var(--text); }
 .sx .mode-note { margin: 0; color: var(--text-secondary); font-size: 1.25rem; }
@@ -64,7 +64,18 @@ main.container:has(.sx, .hx) { max-width: 1424px; padding-inline: 32px; overflow
 .sx .job-title { margin: 0 0 0.75rem; font-size: 1.875rem; }
 .sx .job-status progress { width: 100%; max-width: none; height: 14px; }
 .sx .job-status p { font-size: 1.25rem; }
-.sx .table-wrap { position: relative; border: 0; border-radius: 0; }
+/* Shadows show there is more to scroll: the white covers move with the table, the shades stay put. */
+.sx .table-wrap {
+	position: relative;
+	border: 1px solid var(--hairline);
+	border-radius: 2px;
+	background:
+		linear-gradient(to right, #fff 30%, rgba(255, 255, 255, 0)) left / 40px 100% no-repeat,
+		linear-gradient(to left, #fff 30%, rgba(255, 255, 255, 0)) right / 40px 100% no-repeat,
+		radial-gradient(farthest-side at 0 50%, rgba(13, 24, 54, 0.35), transparent) left / 18px 100% no-repeat,
+		radial-gradient(farthest-side at 100% 50%, rgba(13, 24, 54, 0.35), transparent) right / 18px 100% no-repeat;
+	background-attachment: local, local, scroll, scroll;
+}
 .sx .table-wrap th { background: none; border-bottom: 2px solid var(--accent); }
 .sx .table-wrap th, .sx .table-wrap td { padding: 0.75rem; }
 
@@ -73,9 +84,9 @@ main.container:has(.sx, .hx) { max-width: 1424px; padding-inline: 32px; overflow
 .hx-toc { position: sticky; top: 1.5rem; }
 .hx-toc ol { margin: 0; padding: 0; list-style: none; counter-reset: toc; }
 .hx-toc li { counter-increment: toc; }
-.hx-toc a { display: grid; grid-template-columns: 1.75rem 1fr; padding: 0.5rem 0; color: var(--text); text-decoration: none; }
+.hx-toc a { display: grid; grid-template-columns: 1.75rem 1fr; padding: 0.5rem 0; color: var(--text); text-decoration: underline; text-decoration-color: var(--border); text-decoration-thickness: 1px; text-underline-offset: 5px; }
 .hx-toc a::before { content: counter(toc); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.hx-toc a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 5px; }
+.hx-toc a:hover { color: var(--accent); text-decoration-color: currentColor; }
 .hx-body section { padding-bottom: 2.25rem; margin-bottom: 2.25rem; border-bottom: 1px solid var(--hairline); scroll-margin-top: 1.5rem; }
 .hx-body section:last-child { border-bottom: 0; }
 .hx-body h2 { font-size: 1.875rem; }
@@ -111,4 +122,9 @@ main.container:has(.sx, .hx) { max-width: 1424px; padding-inline: 32px; overflow
 	.sx-receipt > div { padding: 12px 10px; }
 	.hx-toc { position: static; }
 	.hx-fields > div { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+}
+
+@media (max-width: 480px) {
+	.sx-receipt > div { padding: 10px 8px; }
+	.sx-receipt dd { font-size: 1.25rem; }
 }

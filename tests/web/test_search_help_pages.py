@@ -68,3 +68,21 @@ def test_search_steps_do_not_reuse_the_quantity_squares(client):
 def test_search_errors_do_not_look_like_the_key_tip():
 	css = CSS.read_text(encoding="utf-8")
 	assert '.sx .callout[role="alert"]' in css
+
+
+def test_pages_css_loads_after_site_css(client):
+	for path in ("/search", "/help"):
+		html = client.get(path).text
+		assert html.index("css/site.css") < html.index("css/pages.css"), path
+
+
+def test_phone_fixes_receipt_table_and_contents():
+	css = CSS.read_text(encoding="utf-8")
+	assert "white-space: nowrap" in css[css.index(".sx-receipt dd {") :].split("}")[0]
+	phone = css[css.index("@media (max-width: 480px)") :]
+	assert ".sx-receipt dd" in phone
+	# The job table shows it scrolls: a border and a shadow on the side that hides columns.
+	wrap = css[css.index(".sx .table-wrap {") :].split("}")[0]
+	assert "border: 1px solid" in wrap and "background-attachment: local, local, scroll, scroll" in wrap
+	toc = css[css.index(".hx-toc a {") :].split("}")[0]
+	assert "text-decoration: underline" in toc
